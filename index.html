@@ -176,6 +176,7 @@ textarea.cp{width:100%;min-height:150px;border-radius:12px;border:1px solid var(
 .acao:active{background:var(--lin)}
 .tag.aj{background:light-dark(#fff1c7,#3d300a);color:light-dark(#7a5400,#ffd76a)}
 .nao .bigbtn{margin-top:4px}
+.nao .enviado{font-weight:800;color:var(--ok)}
 .dica{color:var(--mut);font-size:14px;margin:0 0 10px}
 .campo{display:block;font-weight:700;font-size:14px;margin:10px 0}
 .campo input{display:block;width:100%;margin-top:4px;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--lin);background:var(--bg)}
@@ -467,10 +468,13 @@ function mostrar(prods, codLido){
   const res = $('#res');
   if (!prods.length) {
     atual = null;
-    res.innerHTML = '<div class="nao"><b>Não encontrado</b><div class="num">' + esc(codLido) + '</div><p>Esse código não está na lista de preços.</p><button class="bigbtn" id="btnCad">Cadastrar este produto</button></div>';
-    $('#btnCad').onclick = () => formCadastro(codLido);
+    const ja = jaEnviado(codLido);
+    res.innerHTML = '<div class="nao"><b>Sem cadastro</b><div class="num">' + esc(codLido) + '</div><p>Esse código não está na lista de preços.</p>'
+      + (ja ? '<p class="enviado">✔ Já enviado para cadastro por ' + esc(ja.quem || '?') + ' em ' + esc(new Date(ja.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + '</p>'
+            : '<button class="bigbtn" id="btnCad">Enviar para cadastro</button>') + '</div>';
+    if (!ja) $('#btnCad').onclick = () => enviarCadastro(codLido);
     const k = codN(codLido);
-    if (k && !naoEnc.some(n => codN(n.c) === k)) { naoEnc.unshift({ c: String(codLido), t: Date.now() }); naoEnc = naoEnc.slice(0, 300); LS.set('naoEnc', naoEnc); }
+    if (k && !ja && !naoEnc.some(n => codN(n.c) === k)) { naoEnc.unshift({ c: String(codLido), t: Date.now() }); naoEnc = naoEnc.slice(0, 300); LS.set('naoEnc', naoEnc); }
     return;
   }
   atual = prods[0]; ultimoCod = codLido || '';
@@ -661,7 +665,7 @@ function menu(){
   const info = base ? '<div class="base-info"><b>' + esc(base.itens.length.toLocaleString('pt-BR')) + '</b> produtos · ' + esc(base.origem || '') + '<br>' + (base.fonte === 'site' ? 'Atualiza sozinha pelo site' : 'Importada neste celular') + ' · ' + esc(dataBR(base.data || String(base.geradoEm).slice(0,10))) + '</div>' : '';
   abrirFolha('Menu', info
     + '<button class="op" id="mImp"><span class="ic">⇪</span><span>Importar lista de preços<small>Planilha “Lista geral de preços” (.xlsx) do BamboPreços</small></span></button>'
-    + '<button class="op" id="mAj"><span class="ic">✎</span><span>Ajustes das atendentes (' + ajustes.filter(a => a.status === 'ativo').length + ' para exportar)<small>Preços corrigidos e produtos cadastrados · exportar para o BamboPreços</small></span></button>'
+    + '<button class="op" id="mAj"><span class="ic">✎</span><span>Ajustes das atendentes (' + ajustes.filter(a => a.status === 'ativo').length + ' para exportar)<small>Preços corrigidos e códigos enviados para cadastro · exportar para o BamboPreços</small></span></button>'
     + '<button class="op" id="mQuem"><span class="ic">☺</span><span>Quem está usando: ' + esc(LS.get('quem', '') || '—') + '<small>Nome que vai junto com os ajustes</small></span></button>'
     + '<button class="op" id="mNao"><span class="ic">?</span><span>Não encontrados (' + naoEnc.length + ')<small>Códigos lidos que não estão na lista</small></span></button>'
     + '<button class="op" id="mGer" role="switch" aria-checked="' + gerente + '"><span class="ic">$</span><span>Modo gerente<small>' + (temG ? 'Mostra custo, markup, fornecedor e alertas' : 'Só funciona com a planilha importada neste aparelho') + '</small></span><span class="sw"></span></button>'
@@ -780,7 +784,7 @@ async function enviar(reg){
     fila = fila.filter(x => x.id !== reg.id); LS.set('fila', fila);
     ajustes.push(reg); LS.set('ajustes', ajustes);
     estadoSync = 'sincronizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    toast('Salvo ✔ Já vale para todas');
+    toast(reg.tipo === 'cadastro' ? 'Enviado para cadastro ✔' : 'Salvo ✔ Já vale para todas');
   } catch(e) {
     toast(e.message === 'SEMAPI' ? 'Salvo só neste celular (servidor não configurado).' : 'Sem conexão: ficou guardado e envia sozinho depois.', 3800);
   }
@@ -820,24 +824,17 @@ function formPreco(p){
     };
   });
 }
-function formCadastro(cod){
+function jaEnviado(cod){
+  const k = codN(cod); if (!k) return null;
+  return ajustes.concat(fila).filter(a => a.tipo === 'cadastro' && a.status !== 'descartado' && codN(a.codigo) === k).sort((a, b) => String(b.quando).localeCompare(String(a.quando)))[0] || null;
+}
+function enviarCadastro(cod){
   garantirQuem(() => {
-    abrirFolha('Cadastrar produto', '<label class="campo">Código de barras<input id="cCod" inputmode="numeric" autocomplete="off" value="' + esc(cod || '') + '"></label>'
-      + '<label class="campo">Nome do produto<input id="cNome" autocomplete="off" maxlength="120" placeholder="Ex.: Copo papel 200ml Stitch 8 un."></label>'
-      + '<label class="campo">Preço (R$)<input id="cPreco" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>'
-      + '<label class="campo">Observação (opcional)<input id="cObs" autocomplete="off" maxlength="120"></label>'
-      + '<div class="linha-b"><button class="btn2" id="cSalvar">Cadastrar</button></div>');
-    setTimeout(() => $('#cNome').focus(), 80);
-    $('#cSalvar').onclick = () => {
-      const nome = $('#cNome').value.trim().replace(/\s+/g, ' '), v = lerPreco($('#cPreco').value), c = $('#cCod').value.replace(/\D/g, '');
-      if (!nome) { toast('Digite o nome do produto.'); return; }
-      if (!v) { toast('Digite um preço válido.'); return; }
-      const reg = { id: novoId(), tipo: 'novo', codigo: c, descricao: nome.toUpperCase(), descOriginal: nome.toUpperCase(), precoAntigo: '', precoNovo: v, quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: $('#cObs').value.trim(), status: 'ativo' };
-      naoEnc = naoEnc.filter(n => codN(n.c) !== codN(c)); LS.set('naoEnc', naoEnc);
-      fecharFolha(); enviar(reg);
-      const p = (c && porCodigo(c)[0]) || view.find(x => x.d === reg.descricao);
-      if (p) mostrar([p], c);
-    };
+    const c = String(cod || '').replace(/\D/g, '');
+    const reg = { id: novoId(), tipo: 'cadastro', codigo: c, descricao: '', descOriginal: '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: '', status: 'ativo' };
+    naoEnc = naoEnc.filter(n => codN(n.c) !== codN(c)); LS.set('naoEnc', naoEnc);
+    enviar(reg);
+    mostrar([], c);
   });
 }
 
@@ -852,9 +849,9 @@ function telaAjustes(){
   abrirFolha('Ajustes das atendentes',
     '<p class="dica">' + (apiOk() ? 'Planilha Google · ' + esc(estadoSync || 'sincronizando…') : 'Servidor não configurado: os ajustes ficam só neste celular.') + (fila.length ? ' · ' + fila.length + ' aguardando envio' : '') + '</p>'
     + '<div class="chips">' + chip('ativo', 'Para exportar (' + nAtivo + ')') + chip('exportado', 'Exportados') + chip('descartado', 'Descartados') + chip('todos', 'Todos') + '</div>'
-    + (lista.length ? '<ul class="ajl">' + lista.slice(0, 300).map(a => '<li><div class="t"><span class="tipo ' + (a.tipo === 'novo' ? 'n' : 'p') + '">' + (a.tipo === 'novo' ? 'Novo' : 'Preço') + '</span> ' + esc(a.descricao) + '</div>'
-      + '<div class="v">' + (a.tipo === 'preco' && a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>'
-      + '<div class="m">' + esc(a.quem || '?') + ' · ' + esc(new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (a.codigo ? ' · ' + esc(a.codigo) : '') + (a.naFila ? ' · <i>não enviado</i>' : a.status !== 'ativo' ? ' · ' + esc(a.status) : '') + '</div>'
+    + (lista.length ? '<ul class="ajl">' + lista.slice(0, 300).map(a => '<li><div class="t"><span class="tipo ' + (a.tipo === 'cadastro' ? 'n' : 'p') + '">' + (a.tipo === 'cadastro' ? 'Sem cadastro' : 'Preço') + '</span> ' + esc(a.tipo === 'cadastro' ? 'Código ' + a.codigo : a.descricao) + '</div>'
+      + (a.tipo === 'cadastro' ? '' : '<div class="v">' + (a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>')
+      + '<div class="m">' + esc(a.quem || '?') + ' · ' + esc(new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (a.codigo && a.tipo !== 'cadastro' ? ' · ' + esc(a.codigo) : '') + (a.naFila ? ' · <i>não enviado</i>' : a.status !== 'ativo' ? ' · ' + esc(a.status) : '') + '</div>'
       + (a.obs ? '<div class="m">“' + esc(a.obs) + '”</div>' : '')
       + (a.status === 'ativo' && !a.naFila ? '<button class="desc" data-id="' + esc(a.id) + '">Descartar</button>' : '') + '</li>').join('') + '</ul>' : '<p class="vazio">Nada aqui.</p>')
     + '<div class="linha-b"><button class="btn2" id="ajExp"' + (nAtivo ? '' : ' disabled') + '>Exportar planilha para o BamboPreços (' + nAtivo + ')</button></div>'
@@ -878,11 +875,14 @@ async function exportarAjustes(){
   if (!ativos.length) return;
   // um por produto: fica o mais recente
   const ult = new Map();
-  for (const a of ativos) ult.set(codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao), a);
+  for (const a of ativos) ult.set((a.tipo === 'cadastro' ? 'c:' : '') + (codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao)), a);
   const hoje = new Date(), dd = String(hoje.getDate()).padStart(2, '0'), mm = String(hoje.getMonth() + 1).padStart(2, '0');
-  const linhas = [...ult.values()].map(a => ({
+  const linhas = [...ult.values()].sort((a, b) => (a.tipo === 'cadastro') - (b.tipo === 'cadastro')).map(a => a.tipo === 'cadastro' ? ({
+    'Qtd': '', 'Descrição': 'SEM CADASTRO', 'Valor': '', 'Cod': codExport(a.codigo), 'Tipo': 'Sem cadastro', 'Preço anterior': '',
+    'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || ''
+  }) : ({
     'Qtd': 1, 'Descrição': String(a.descOriginal || a.descricao), 'Valor': Number(a.precoNovo), 'Cod': codExport(a.codigo),
-    'Tipo': a.tipo === 'novo' ? 'Produto novo' : 'Preço corrigido', 'Preço anterior': a.precoAntigo === '' ? '' : Number(a.precoAntigo),
+    'Tipo': 'Preço corrigido', 'Preço anterior': a.precoAntigo === '' ? '' : Number(a.precoAntigo),
     'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || ''
   }));
   try {
