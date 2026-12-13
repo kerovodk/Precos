@@ -871,6 +871,8 @@ function telaAjustes(){
   $('#cfgOk').onclick = () => { LS.set('api', $('#cfgApi').value.trim()); toast('Endereço salvo'); sincronizar(true).then(telaAjustes); };
   $('#cfgSenha').onclick = () => { LS.set('senha', ''); LS.set('senhaGer', ''); toast('Senhas apagadas deste celular. Serão pedidas de novo.'); };
 }
+// a planilha Google tira o zero da frente do código: 12 dígitos volta a ser EAN-13, 7 volta a ser EAN-8
+const codExport = c => { c = String(c || '').replace(/\D/g, ''); return c.length === 12 || c.length === 7 ? '0' + c : c; };
 async function exportarAjustes(){
   const ativos = ajustes.filter(a => a.status === 'ativo').sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
   if (!ativos.length) return;
@@ -879,7 +881,7 @@ async function exportarAjustes(){
   for (const a of ativos) ult.set(codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao), a);
   const hoje = new Date(), dd = String(hoje.getDate()).padStart(2, '0'), mm = String(hoje.getMonth() + 1).padStart(2, '0');
   const linhas = [...ult.values()].map(a => ({
-    'Qtd': 1, 'Descrição': String(a.descOriginal || a.descricao), 'Valor': Number(a.precoNovo), 'Cod': String(a.codigo || ''),
+    'Qtd': 1, 'Descrição': String(a.descOriginal || a.descricao), 'Valor': Number(a.precoNovo), 'Cod': codExport(a.codigo),
     'Tipo': a.tipo === 'novo' ? 'Produto novo' : 'Preço corrigido', 'Preço anterior': a.precoAntigo === '' ? '' : Number(a.precoAntigo),
     'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || ''
   }));
