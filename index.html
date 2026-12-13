@@ -204,6 +204,32 @@ const idb = (() => {
   return { get: k => tx('readonly', s => s.get(k)).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null), del: k => tx('readwrite', s => s.delete(k)).catch(() => null) };
 })();
 
+/* ---------- descrição corrigida (mesma regra do BamboPreços) ---------- */
+function descUnitaria(desc, mult) {
+  // "12dpX12pctX15g": caixa com 12 displays de 12 pacotes de 15g.
+  // Tira só os fatores da frente cujo produto bate com o múltiplo (mult 12 -> "12PCTX15G"; mult 144 -> "15G").
+  // mantém maiúsculas/minúsculas como vieram; só tira a parte da embalagem
+  let d = ' ' + String(desc || '').replace(/\s+/g, ' ') + ' ';
+  const orig = String(desc || '').trim();
+  const UN = '(?:UN|UND|UNID|PC|PCT|PCTS|DP|DI|CJ|CX|SC|FD|TB|BJ|PT)';
+  const reCadeia = new RegExp('(^|[\\s(])((?:\\d{1,3}\\s?' + UN + '?\\s?X\\s?){1,3})(?=\\d)(?!\\d+(?:[.,]\\d+)?\\s?(?:CM|MM|M|MT|MTS)\\b)', 'i');
+  const m = d.match(reCadeia);
+  let mexeu = false;
+  if (m) {
+    const partes = m[2].match(new RegExp('\\d{1,3}\\s?' + UN + '?\\s?X\\s?', 'gi')) || [];
+    let prod = 1, k = 0;
+    for (let i = 0; i < partes.length; i++) { prod *= parseInt(partes[i], 10); if (prod === mult) { k = i + 1; break; } }
+    if (k) { d = d.replace(m[2], partes.slice(k).join('')); mexeu = true; }
+  }
+  // sufixos "DI 12UN", "DP24UN", "CX C/12", "C/12UN": só quando o número é o próprio múltiplo
+  const suf = (re) => { d = d.replace(re, (t, n) => (parseInt(n, 10) === mult ? (mexeu = true, ' ') : t)); };
+  suf(/\s(?:DI|DP|CX|FD|DISPLAY|CAIXA)\s?(?:C\/|COM\s)?\s?(\d{1,4})\s?(?:UN|UND|UNID|U|PCS|PC)?(?=[\s)])/gi);
+  suf(/\s(?:C\/|COM\s)\s?(\d{1,4})\s?(?:UN|UND|UNID|U|PCS|PC|UNIDADES)(?=[\s)])/gi);
+  suf(/\s0*(\d{1,4})\s?(?:UN|UND|UNID|U|PCS)(?=\s)/gi);
+  d = d.replace(/\s+/g, ' ').trim();
+  return mexeu && d.length >= 3 ? d : orig;
+}
+
 /* ---------- GTIN ---------- */
 function gtinOk(d){
   if (!/^\d{8}$|^\d{12,14}$/.test(d)) return false;
@@ -225,7 +251,7 @@ function indexar(){
     // códigos que aparecem dentro da descrição (ex.: "(CP SY1292 B/6988909612927)")
     const m = String(p.d).match(/\d{8,14}/g);
     if (m) m.forEach(d => { if (gtinOk(d)) add(d, i); });
-    normDesc.push(norm(p.d) + ' ' + (p.c || []).join(' '));
+    normDesc.push(norm(p.d) + ' ' + (p.c || []).join(' ') + (p.o ? ' ' + norm(p.o) : ''));
   });
   pintarInfo();
 }
@@ -238,7 +264,7 @@ function deCompacto(o){
   });
 }
 function paraCompacto(itens, semGerente){
-  const campos = ['c','d','p','pc','cc','m','k','dt','n'];
+  const campos = ['c','d','p','pc','cc','m','k','dt','n','o'];
   if (!semGerente) campos.push('g');
   return { v:1, geradoEm: base.geradoEm, origem: base.origem, campos, itens: itens.map(p => {
     const a = campos.map(k => k === 'c' ? (p.c || []).join(';') : (p[k] == null ? '' : p[k]));
@@ -255,7 +281,7 @@ function mapear(hs){
   return {
     c: f(/^codigo de barras$/, /^(ean|gtin|cod.* barras?)$/, /barras/),
     cc: f(/barras caixa/),
-    d: f(/^descricao corrigida/, /^descricao$/, /^descricao/, /^produto/),
+    d: f(/^descricao corrigida/), o: f(/^descricao original/, /^descricao$/, /^descricao/, /^produto/),
     p: f(/^preco$/, /^preco (de )?venda/, /^preco final/, /^valor$/),
     pc: f(/^preco caixa/),
     m: f(/^multiplo/), k: f(/^categoria/), dt: f(/^data do preco/), n: f(/^ncm/),
@@ -268,6 +294,7 @@ function deLinhas(rows){
   let hi = rows.findIndex(r => r && r.some(c => /pre[cç]o/i.test(String(c||''))) && r.some(c => /descri|produto/i.test(String(c||''))));
   if (hi < 0) throw new Error('Não achei as colunas "Descrição" e "Preço" na planilha.');
   const M = mapear(rows[hi].map(c => String(c||'')));
+  if (M.d < 0) M.d = M.o;
   if (M.d < 0 || M.p < 0) throw new Error('Faltam as colunas "Descrição" ou "Preço".');
   const g = (r, k) => M[k] >= 0 ? r[M[k]] : null;
   const itens = [];
@@ -275,10 +302,14 @@ function deLinhas(rows){
     if (!r) continue;
     const p = numBR(g(r,'p')); const d = String(g(r,'d') || '').trim();
     if (p == null || !d) continue;
-    const it = { d, p, c: String(g(r,'c') || '').split(/[;,\s]+/).filter(Boolean) };
+    const m = numBR(g(r,'m'));
+    const orig = M.o >= 0 ? String(g(r,'o') || '').trim() : d;
+    let dv = d; if (M.d === M.o && m > 1) dv = descUnitaria(orig, m);
+    const it = { d: dv, p, c: String(g(r,'c') || '').split(/[;,\s]+/).filter(Boolean) };
+    if (orig && orig !== dv) it.o = orig;
     const pc = numBR(g(r,'pc')); if (pc) it.pc = pc;
     const cc = g(r,'cc'); if (cc) it.cc = String(cc).trim();
-    const m = numBR(g(r,'m')); if (m) it.m = m;
+    if (m) it.m = m;
     if (g(r,'k')) it.k = String(g(r,'k'));
     const dt = dataISO(g(r,'dt')); if (dt) it.dt = dt;
     if (g(r,'n')) it.n = String(g(r,'n'));
@@ -302,7 +333,7 @@ async function importarArquivo(file){
       const o = JSON.parse(await file.text());
       if (o.campos && o.itens) { itens = deCompacto(o); geradoEm = o.geradoEm || geradoEm; }
       else if (Array.isArray(o.produtos)) { // BamboPrecos-consulta.json
-        itens = o.produtos.filter(p => p.preco != null).map(p => { const it = { d: p.descVenda || p.desc, p: p.preco, c: (p.eans && p.eans.length ? p.eans : (p.ean ? [p.ean] : [])).map(String) }; if (p.mult) it.m = p.mult; if (p.categoria) it.k = p.categoria; if (p.dataPreco) it.dt = p.dataPreco; if (p.ncm) it.n = p.ncm; if (p.precoCaixa) it.pc = p.precoCaixa.valor || p.precoCaixa; return it; });
+        itens = o.produtos.filter(p => p.preco != null).map(p => { const dv = p.descVenda || (p.mult > 1 ? descUnitaria(p.desc, p.mult) : p.desc); const it = { d: dv, o: dv !== p.desc ? p.desc : undefined, p: p.preco, c: (p.eans && p.eans.length ? p.eans : (p.ean ? [p.ean] : [])).map(String) }; if (p.mult) it.m = p.mult; if (p.categoria) it.k = p.categoria; if (p.dataPreco) it.dt = p.dataPreco; if (p.ncm) it.n = p.ncm; if (p.precoCaixa) it.pc = p.precoCaixa.valor || p.precoCaixa; return it; });
         geradoEm = o.geradoEm || geradoEm;
       } else throw new Error('Arquivo JSON em formato desconhecido.');
     } else {
@@ -376,7 +407,6 @@ function cartao(p, codLido){
   const dias = diasDesde(p.dt);
   const tags = [];
   if (p.k) tags.push('<span class="tag">' + esc(p.k) + '</span>');
-  if (p.m > 1) tags.push('<span class="tag">' + esc(p.m) + ' un. na embalagem da nota</span>');
   if (p.dt) tags.push('<span class="tag' + (dias > 120 ? ' velho' : '') + '">preço de ' + esc(dataBR(p.dt)) + (dias > 120 ? ' · confirmar' : '') + '</span>');
   let cx = '';
   if (p.pc) cx = lidoCaixa
