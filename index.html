@@ -224,6 +224,8 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
+const VERSAO = '2.1';   // versão da consulta (aumenta a cada mudança no site)
+const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
   set(k, v){ try { localStorage.setItem('bcp_'+k, JSON.stringify(v)); } catch(e){} }
@@ -415,7 +417,7 @@ async function iniciarBase(){
   if (!base) { pintarInfo(); mostrarSemBase(); }
 }
 function pintarInfo(){
-  $('#infoBase').innerHTML = base ? esc(base.itens.length.toLocaleString('pt-BR')) + ' produtos<br>preços de ' + esc(dataBR(base.data || String(base.geradoEm).slice(0,10))) : 'sem base<br>de preços';
+  $('#infoBase').innerHTML = (base ? esc(base.itens.length.toLocaleString('pt-BR')) + ' produtos<br>lista de ' + esc(quandoLista()) : 'sem base<br>de preços') + '<br><span style="opacity:.7">versão ' + VERSAO + '</span>';
 }
 function mostrarSemBase(){
   $('#res').innerHTML = '<div class="nao" style="border-color:var(--roxo2)"><b style="color:var(--roxo2)">Carregue a lista de preços</b><p>Abra a planilha <i>Lista geral de preços</i> exportada pelo BamboPreços.</p><button class="bigbtn" id="impAgora">Abrir planilha</button></div>';
@@ -710,7 +712,7 @@ $('#veu').addEventListener('click', e => { if (e.target.id === 'veu') fecharFolh
 document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharFolha(); });
 function menu(){
   const temG = base && base.itens.some(p => p.g);
-  const info = base ? '<div class="base-info"><b>' + esc(base.itens.length.toLocaleString('pt-BR')) + '</b> produtos · ' + esc(base.origem || '') + '<br>' + (base.fonte === 'site' || base.fonte === 'nuvem' ? 'Atualiza sozinha para todos os celulares' : 'Importada neste celular') + ' · ' + esc(dataBR(base.data || String(base.geradoEm).slice(0,10))) + '</div>' : '';
+  const info = '<div class="base-info">' + (base ? '<b>' + esc(base.itens.length.toLocaleString('pt-BR')) + '</b> produtos · lista atualizada em <b>' + esc(quandoLista()) + '</b><br>' + (base.fonte === 'site' || base.fonte === 'nuvem' ? 'Atualiza sozinha em todos os celulares' : 'Importada neste aparelho') + (base.origem ? ' · ' + esc(base.origem) : '') + '<br>' : '') + 'Consulta versão <b>' + VERSAO + '</b></div>';
   abrirFolha('Menu', info
     + '<button class="op" id="mImp"><span class="ic">⇪</span><span>Importar lista de preços<small>Planilha “Lista geral de preços” (.xlsx) do BamboPreços</small></span></button>'
     + '<button class="op" id="mAj"><span class="ic">✎</span><span>Ajustes das atendentes (' + ajustes.filter(a => a.status === 'ativo').length + ' para exportar)<small>Preços corrigidos, códigos para cadastro e códigos ligados · exportar para o BamboPreços</small></span></button>'
@@ -741,7 +743,13 @@ function listaNao(){
 }
 /* ---------- lista de preços para todos os celulares (guardada pelo Apps Script) ---------- */
 let listaChecadaEm = 0;
+let pediuSenhaLista = false;
 async function checarLista(){
+  if (apiOk() && !LS.get('senha', '') && !pediuSenhaLista) {
+    pediuSenhaLista = true;
+    const x = await pedirTexto('Senha da loja', 'Digite a senha da loja uma vez para receber os preços atualizados neste celular.', 'password');
+    if (x) LS.set('senha', x.trim());
+  }
   if (!apiOk() || !LS.get('senha', '') || Date.now() - listaChecadaEm < 60000) return;
   listaChecadaEm = Date.now();
   try {
@@ -752,8 +760,8 @@ async function checarLista(){
     const tinha = !!base;
     base = { geradoEm: o.geradoEm, data: o.data, origem: o.origem, fonte: 'nuvem', itens: deCompacto(o) };
     await idb.set('base', base); indexar();
-    if (tinha) toast('Preços atualizados ✔');
-  } catch(e) {}
+    pintarInfo(); if (tinha) toast('Preços atualizados ✔ (lista de ' + quandoLista() + ')', 3500);
+  } catch(e) { if (e.message === 'SENHA') { LS.set('senha', ''); pediuSenhaLista = false; listaChecadaEm = 0; } }
 }
 async function publicarLista(){
   if (!apiOk() || !base) return;
@@ -761,13 +769,13 @@ async function publicarLista(){
   o.geradoEm = base.geradoEm; o.data = base.data || ''; o.origem = base.origem || '';
   const extra = () => ({ gerente: LS.get('senhaGer', '') });
   try {
-    const corpo = JSON.stringify(o); let r = null;
+    const corpo = JSON.stringify(o); let r = null, pedLoja = 0, pedGer = 0;
     for (let t = 0; t < 4 && !r; t++) {
       try { toast('Publicando a lista para todos os celulares…', 60000); r = await chamar('publicarLista', [corpo], extra()); }
       catch(e) {
         $('#toast').hidden = true;
-        if (e.message === 'SENHA') { const x = await pedirTexto('Senha da loja', 'Digite a senha da loja para publicar a lista', 'password'); if (x == null) throw e; LS.set('senha', x.trim()); continue; }
-        if (e.message === 'GERENTE') { const x = await pedirTexto('Senha do gerente', 'Publicar a lista para todos precisa da senha do gerente', 'password'); if (x == null) throw e; LS.set('senhaGer', x.trim()); continue; }
+        if (e.message === 'SENHA') { const x = await pedirTexto('Senha da loja', (pedLoja++ ? 'Senha da loja incorreta. Tente de novo.' : 'Digite a senha da loja (a mesma das atendentes).'), 'password'); if (x == null) throw e; LS.set('senha', x.trim()); continue; }
+        if (e.message === 'GERENTE') { const x = await pedirTexto('Senha do gerente', (pedGer++ ? 'Senha do gerente incorreta. Tente de novo.' : 'Para publicar a lista para todos os celulares, digite a senha do gerente (fica salva neste computador).'), 'password'); if (x == null) throw e; LS.set('senhaGer', x.trim()); continue; }
         throw e;
       }
     }
