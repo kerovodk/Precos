@@ -161,7 +161,8 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
 .folha h2{font:800 20px "Baloo 2";margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
 .folha h2 button{font-size:26px;width:44px;height:44px;color:var(--mut)}
 .op{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:12px 4px;min-height:56px;border-bottom:1px solid var(--lin)}
-.op span{flex:1}.op small{display:block;color:var(--mut);font-size:13px}
+.op > span:not(.ic):not(.sw){flex:1}
+.op .ic{flex:none}.op small{display:block;color:var(--mut);font-size:13px}
 .op .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--lin);font-weight:800}
 .sw{width:48px;height:28px;border-radius:99px;background:var(--lin);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
@@ -719,7 +720,7 @@ function menu(){
     + '<button class="op" id="mQuem"><span class="ic">☺</span><span>Quem está usando: ' + esc(LS.get('quem', '') || '—') + '<small>Nome que vai junto com os ajustes</small></span></button>'
     + '<button class="op" id="mNao"><span class="ic">?</span><span>Não encontrados (' + naoEnc.length + ')<small>Códigos lidos que não estão na lista</small></span></button>'
     + '<button class="op" id="mGer" role="switch" aria-checked="' + gerente + '"><span class="ic">$</span><span>Modo gerente<small>' + (temG ? 'Mostra custo, markup, fornecedor e alertas' : 'Só funciona com a planilha importada neste aparelho') + '</small></span><span class="sw"></span></button>'
-    + (base ? '<button class="op" id="mExp"><span class="ic">↓</span><span>Gerar arquivo das atendentes<small>consulta-precos.json, sem custos, para subir no site</small></span></button>' : '')
+    + (base ? '<button class="op" id="mExp"><span class="ic">↓</span><span>Gerar lista de preços para o site<small>consulta-precos.json, sem custos · não é para o BamboPreços</small></span></button>' : '')
     + (base ? '<button class="op" id="mDel"><span class="ic">×</span><span>Apagar a lista deste aparelho</span></button>' : ''));
   $('#mImp').onclick = () => $('#impInp').click();
   $('#mNao').onclick = listaNao;
