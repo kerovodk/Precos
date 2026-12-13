@@ -171,6 +171,30 @@ textarea.cp{width:100%;min-height:150px;border-radius:12px;border:1px solid var(
 .linha-b{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .btn2{flex:1;min-height:46px;border-radius:12px;background:var(--roxo2);color:#fff;font-weight:800;padding:0 14px}
 .btn2.sec{background:var(--lin);color:var(--ink)}
+.acoes{padding:0 16px 14px}
+.acao{width:100%;min-height:46px;border-radius:12px;border:2px dashed var(--lin);font-weight:800;color:var(--mut)}
+.acao:active{background:var(--lin)}
+.tag.aj{background:light-dark(#fff1c7,#3d300a);color:light-dark(#7a5400,#ffd76a)}
+.nao .bigbtn{margin-top:4px}
+.dica{color:var(--mut);font-size:14px;margin:0 0 10px}
+.campo{display:block;font-weight:700;font-size:14px;margin:10px 0}
+.campo input{display:block;width:100%;margin-top:4px;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--lin);background:var(--bg)}
+.campo input:focus{outline:0;border-color:var(--roxo2)}
+.quem{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.quem .btn2{min-height:52px;font-size:17px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{min-height:38px;padding:0 12px;border-radius:999px;background:var(--lin);font-weight:700;font-size:13.5px}
+.chip[aria-pressed=true]{background:var(--roxo2);color:#fff}
+.ajl{list-style:none;margin:0;padding:0}
+.ajl li{border-bottom:1px solid var(--lin);padding:10px 2px;position:relative}
+.ajl .t{font-weight:800;font-size:14.5px;padding-right:90px}
+.ajl .v{font-size:15px;margin-top:2px}
+.ajl .m{color:var(--mut);font-size:12.5px}
+.ajl .desc{position:absolute;right:0;top:8px;min-height:36px;padding:0 10px;border-radius:10px;background:var(--lin);font-weight:700;font-size:13px}
+.tipo{font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;color:#fff;background:var(--roxo2)}
+.tipo.n{background:var(--ok)}
+.btn2:disabled{opacity:.45}
+.cfg{margin-top:14px;font-size:14px}.cfg summary{cursor:pointer;color:var(--mut);font-weight:700;min-height:36px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:#1d1228;color:#fff;padding:10px 16px;border-radius:12px;z-index:30;font-weight:700;max-width:92vw;text-align:center}
 </style>
 <div class="veu" id="veu" hidden>
@@ -240,12 +264,14 @@ function gtinOk(d){
 
 /* ---------- base ---------- */
 let base = null;          // {geradoEm, origem, fonte:'site'|'arquivo', itens:[obj]}
+let view = [];           // base.itens + ajustes das atendentes
 let idx = new Map();      // código normalizado -> [i]
 let normDesc = [];
 function indexar(){
+  view = montarView();
   idx = new Map(); normDesc = [];
   const add = (c, i) => { const k = codN(c); if (k.length < 4) return; const a = idx.get(k); if (!a) idx.set(k, [i]); else if (!a.includes(i)) a.push(i); };
-  base.itens.forEach((p, i) => {
+  view.forEach((p, i) => {
     (p.c || []).forEach(c => add(c, i));
     if (p.cc) add(p.cc, i);
     // códigos que aparecem dentro da descrição (ex.: "(CP SY1292 B/6988909612927)")
@@ -388,7 +414,7 @@ let hist = LS.get('hist', []);
 let naoEnc = LS.get('naoEnc', []);
 function porCodigo(cod){
   const k = codN(cod); if (!k) return [];
-  return (idx.get(k) || []).map(i => base.itens[i]);
+  return (idx.get(k) || []).map(i => view[i]);
 }
 function buscar(q){
   const t = norm(q).split(' ').filter(Boolean);
@@ -397,7 +423,7 @@ function buscar(q){
   for (let i = 0; i < normDesc.length && out.length < 400; i++) { const s = normDesc[i]; if (t.every(w => s.includes(w))) out.push(i); }
   const t0 = t[0];
   out.sort((a, b) => (normDesc[b].startsWith(t0) - normDesc[a].startsWith(t0)) || normDesc[a].length - normDesc[b].length);
-  return out.slice(0, 60).map(i => base.itens[i]);
+  return out.slice(0, 60).map(i => view[i]);
 }
 const diasDesde = d => d ? Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 864e5) : null;
 function cartao(p, codLido){
@@ -407,7 +433,8 @@ function cartao(p, codLido){
   const dias = diasDesde(p.dt);
   const tags = [];
   if (p.k) tags.push('<span class="tag">' + esc(p.k) + '</span>');
-  if (p.dt) tags.push('<span class="tag' + (dias > 120 ? ' velho' : '') + '">preço de ' + esc(dataBR(p.dt)) + (dias > 120 ? ' · confirmar' : '') + '</span>');
+  if (p.aj) tags.push('<span class="tag aj">' + (p.novo ? 'cadastrado' : 'preço corrigido') + ' por ' + esc(p.aj.quem || '?') + ' · ' + esc(new Date(p.aj.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })) + (p.pAnt != null ? ' · antes R$ ' + esc(brl(p.pAnt)) : '') + '</span>');
+  else if (p.dt) tags.push('<span class="tag' + (dias > 120 ? ' velho' : '') + '">preço de ' + esc(dataBR(p.dt)) + (dias > 120 ? ' · confirmar' : '') + '</span>');
   let cx = '';
   if (p.pc) cx = lidoCaixa
     ? '<div class="cx"><span>Unidade avulsa</span><span class="num">R$ ' + esc(brl(p.p)) + '</span></div>'
@@ -428,7 +455,8 @@ function cartao(p, codLido){
   const cods = [...(p.c || []), ...(p.cc ? [p.cc + ' (caixa)'] : [])];
   return '<article class="cartao"><div class="cab"><h2>' + esc(p.d) + '</h2><div class="cod">' + (cods.length ? esc(cods.join(' · ')) : 'sem código de barras') + (p.n ? ' · NCM ' + esc(p.n) : '') + '</div></div>'
     + '<div class="preco"><span class="rs">R$</span><span class="v num">' + esc(int) + ',' + esc(dec) + '</span><span class="un">' + (lidoCaixa ? 'a caixa' : 'cada') + '</span></div>'
-    + cx + '<div class="tags">' + tags.join('') + '</div>' + ger + '</article>';
+    + cx + '<div class="tags">' + tags.join('') + '</div>' + ger
+    + '<div class="acoes"><button class="acao" data-acao="preco">Preço diferente? Corrigir</button></div></article>';
 }
 function itemLista(p, i){
   const c = (p.c && p.c[0]) || '';
@@ -438,16 +466,21 @@ let ultimos = [];  // itens exibidos nas listas clicáveis
 function mostrar(prods, codLido){
   const res = $('#res');
   if (!prods.length) {
-    res.innerHTML = '<div class="nao"><b>Não encontrado</b><div class="num">' + esc(codLido) + '</div><p>Esse código não está na lista de preços. Ele foi anotado em <i>Não encontrados</i> no menu.</p></div>';
+    atual = null;
+    res.innerHTML = '<div class="nao"><b>Não encontrado</b><div class="num">' + esc(codLido) + '</div><p>Esse código não está na lista de preços.</p><button class="bigbtn" id="btnCad">Cadastrar este produto</button></div>';
+    $('#btnCad').onclick = () => formCadastro(codLido);
     const k = codN(codLido);
     if (k && !naoEnc.some(n => codN(n.c) === k)) { naoEnc.unshift({ c: String(codLido), t: Date.now() }); naoEnc = naoEnc.slice(0, 300); LS.set('naoEnc', naoEnc); }
     return;
   }
+  atual = prods[0]; ultimoCod = codLido || '';
   res.innerHTML = cartao(prods[0], codLido) + (prods.length > 1 ? '<div class="mais"><h3>Outros produtos com esse código</h3><ul class="lista" id="outros">' + prods.slice(1).map((p, j) => itemLista(p, j)).join('') + '</ul></div>' : '');
   if (prods.length > 1) { const o = prods.slice(1); $('#outros').onclick = e => { const b = e.target.closest('button'); if (b) { mostrar([o[+b.dataset.i]]); registrar(o[+b.dataset.i]); } }; }
   registrar(prods[0], codLido);
   res.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+let atual = null;
+$('#res').addEventListener('click', e => { const b = e.target.closest('[data-acao=preco]'); if (b && atual) formPreco(atual); });
 function registrar(p, codLido){
   const chave = (p.c && p.c[0]) || p.d;
   hist = hist.filter(h => h.k !== chave);
@@ -461,7 +494,7 @@ function pintarHist(){
 $('#hist').onclick = e => {
   const b = e.target.closest('button'); if (!b || !base) return;
   const h = hist[+b.dataset.i];
-  const p = (h.c && porCodigo(h.c).find(x => x.d === h.d)) || base.itens.find(x => x.d === h.d);
+  const p = (h.c && porCodigo(h.c).find(x => x.d === h.d)) || view.find(x => x.d === h.d);
   if (p) mostrar([p], h.l); else toast('Produto não está mais na base.');
 };
 $('#limparHist').onclick = () => { hist = []; LS.set('hist', hist); pintarHist(); };
@@ -628,16 +661,20 @@ function menu(){
   const info = base ? '<div class="base-info"><b>' + esc(base.itens.length.toLocaleString('pt-BR')) + '</b> produtos · ' + esc(base.origem || '') + '<br>' + (base.fonte === 'site' ? 'Atualiza sozinha pelo site' : 'Importada neste celular') + ' · ' + esc(dataBR(base.data || String(base.geradoEm).slice(0,10))) + '</div>' : '';
   abrirFolha('Menu', info
     + '<button class="op" id="mImp"><span class="ic">⇪</span><span>Importar lista de preços<small>Planilha “Lista geral de preços” (.xlsx) do BamboPreços</small></span></button>'
+    + '<button class="op" id="mAj"><span class="ic">✎</span><span>Ajustes das atendentes (' + ajustes.filter(a => a.status === 'ativo').length + ' para exportar)<small>Preços corrigidos e produtos cadastrados · exportar para o BamboPreços</small></span></button>'
+    + '<button class="op" id="mQuem"><span class="ic">☺</span><span>Quem está usando: ' + esc(LS.get('quem', '') || '—') + '<small>Nome que vai junto com os ajustes</small></span></button>'
     + '<button class="op" id="mNao"><span class="ic">?</span><span>Não encontrados (' + naoEnc.length + ')<small>Códigos lidos que não estão na lista</small></span></button>'
     + '<button class="op" id="mGer" role="switch" aria-checked="' + gerente + '"><span class="ic">$</span><span>Modo gerente<small>' + (temG ? 'Mostra custo, markup, fornecedor e alertas' : 'Só funciona com a planilha importada neste aparelho') + '</small></span><span class="sw"></span></button>'
     + (base ? '<button class="op" id="mExp"><span class="ic">↓</span><span>Gerar arquivo das atendentes<small>consulta-precos.json, sem custos, para subir no site</small></span></button>' : '')
     + (base ? '<button class="op" id="mDel"><span class="ic">×</span><span>Apagar a lista deste aparelho</span></button>' : ''));
   $('#mImp').onclick = () => $('#impInp').click();
   $('#mNao').onclick = listaNao;
+  $('#mAj').onclick = telaAjustes;
+  $('#mQuem').onclick = () => escolherQuem(() => menu());
   $('#mGer').onclick = e => { gerente = !gerente; LS.set('gerente', gerente); e.currentTarget.setAttribute('aria-checked', gerente); };
   if (base) {
     $('#mExp').onclick = exportar;
-    $('#mDel').onclick = async e => { const b = e.currentTarget; if (b.dataset.conf) { await idb.del('base'); base = null; idx = new Map(); normDesc = []; pintarInfo(); fecharFolha(); mostrarSemBase(); } else { b.dataset.conf = 1; b.querySelector('span:nth-child(2)').innerHTML = 'Toque de novo para confirmar<small>A lista some só deste aparelho</small>'; } };
+    $('#mDel').onclick = async e => { const b = e.currentTarget; if (b.dataset.conf) { await idb.del('base'); base = null; view = []; idx = new Map(); normDesc = []; pintarInfo(); fecharFolha(); mostrarSemBase(); } else { b.dataset.conf = 1; b.querySelector('span:nth-child(2)').innerHTML = 'Toque de novo para confirmar<small>A lista some só deste aparelho</small>'; } };
   }
 }
 $('#abrirMenu').onclick = menu;
@@ -659,11 +696,214 @@ function exportar(){
   toast('Arquivo gerado. Suba no site junto com a página.', 4000);
 }
 
+/* ---------- ajustes das atendentes (planilha Google via Apps Script) ---------- */
+const API = 'https://script.google.com/macros/s/AKfycbwiIRNS9vuH7lAMaDwnQuyUyxAsXqAq0iNZLhoKeITff-po6_2IilYfbic6nmJkbw/exec';   // endereço do Apps Script (…/exec)
+const ATENDENTES = ['Mica', 'Kesia', 'Ana', 'Adriana'];
+let ajustes = LS.get('ajustes', []);   // cópia do que está na planilha
+let fila = LS.get('fila', []);         // salvos aqui e ainda não enviados
+let estadoSync = '';
+const apiURL = () => LS.get('api', '') || API;
+const apiOk = () => /^https:\/\/script\.google\.com\//.test(apiURL());
+async function chamar(fn, args, extra){
+  if (!apiOk()) throw new Error('SEMAPI');
+  const r = await fetch(apiURL(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ fn, args, senha: LS.get('senha', '') }, extra || {})) });
+  if (!r.ok) throw new Error('Servidor respondeu ' + r.status);
+  const j = await r.json();
+  if (j.ok) return j.data;
+  throw new Error(j.error || 'Erro no servidor');
+}
+async function chamarSenha(fn, args, interativo, extra){
+  try { return await chamar(fn, args, extra); }
+  catch(e){
+    if (e.message === 'SENHA' && interativo) {
+      const s = await pedirTexto('Senha da loja', 'Digite a senha da loja para enviar os ajustes', 'password');
+      if (s == null) throw e;
+      LS.set('senha', s.trim()); return chamar(fn, args, extra);
+    }
+    if (e.message === 'GERENTE' && interativo) {
+      const s = await pedirTexto('Senha do gerente', 'Esta ação precisa da senha do gerente', 'password');
+      if (s == null) throw e;
+      LS.set('senhaGer', s.trim()); return chamar(fn, args, Object.assign({}, extra, { gerente: s.trim() }));
+    }
+    throw e;
+  }
+}
+function montarView(){
+  const v = base.itens.slice();
+  const lim = String(base.geradoEm || '');
+  const regs = ajustes.concat(fila).filter(a => a.status !== 'descartado' && String(a.quando) > lim)
+    .sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  if (!regs.length) return v;
+  const porCod = new Map(), porDesc = new Map();
+  v.forEach((p, i) => { (p.c || []).forEach(c => { const k = codN(c); if (k && !porCod.has(k)) porCod.set(k, i); }); if (!porDesc.has(p.d)) porDesc.set(p.d, i); if (p.o && !porDesc.has(p.o)) porDesc.set(p.o, i); });
+  for (const a of regs) {
+    const k = codN(a.codigo), preco = Number(a.precoNovo);
+    if (!(preco > 0)) continue;
+    let i = k ? porCod.get(k) : undefined;
+    if (i === undefined && a.descOriginal) i = porDesc.get(String(a.descOriginal));
+    if (i === undefined && a.descricao) i = porDesc.get(String(a.descricao));
+    if (i !== undefined) v[i] = Object.assign({}, v[i], { p: preco, aj: a, pAnt: v[i].pAnt != null ? v[i].pAnt : v[i].p });
+    else {
+      v.push({ d: String(a.descricao || 'Produto sem nome'), p: preco, c: a.codigo ? [String(a.codigo)] : [], aj: a, novo: true });
+      i = v.length - 1; if (k) porCod.set(k, i); porDesc.set(String(a.descricao), i);
+    }
+  }
+  return v;
+}
+let ultimoCod = '';
+function reMostrar(){
+  if (!atual || !$('#res .cartao')) return;
+  const n = (atual.c && atual.c[0] && porCodigo(atual.c[0])[0]) || view.find(x => x.d === atual.d);
+  if (n) { atual = n; $('#res').innerHTML = cartao(n, ultimoCod); }
+}
+let sincP = null;
+function sincronizar(interativo){
+  if (!apiOk()) { estadoSync = 'servidor não configurado'; return Promise.resolve(); }
+  if (sincP) return sincP;
+  sincP = (async () => {
+    for (const a of fila.slice()) {
+      try { await chamarSenha('salvar', [a], interativo); fila = fila.filter(x => x.id !== a.id); LS.set('fila', fila); if (!ajustes.some(x => x.id === a.id)) ajustes.push(a); }
+      catch(e) { estadoSync = e.message === 'SENHA' ? 'senha da loja necessária' : 'sem conexão'; return; }
+    }
+    try { ajustes = await chamarSenha('listar', [], interativo); LS.set('ajustes', ajustes); estadoSync = 'sincronizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    catch(e) { estadoSync = e.message === 'SENHA' ? 'senha da loja necessária' : 'sem conexão'; }
+    if (base) { indexar(); reMostrar(); }
+  })().finally(() => { sincP = null; });
+  return sincP;
+}
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function enviar(reg){
+  fila.push(reg); LS.set('fila', fila);
+  if (base) indexar();
+  try {
+    await chamarSenha('salvar', [reg], true);
+    fila = fila.filter(x => x.id !== reg.id); LS.set('fila', fila);
+    ajustes.push(reg); LS.set('ajustes', ajustes);
+    estadoSync = 'sincronizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    toast('Salvo ✔ Já vale para todas');
+  } catch(e) {
+    toast(e.message === 'SEMAPI' ? 'Salvo só neste celular (servidor não configurado).' : 'Sem conexão: ficou guardado e envia sozinho depois.', 3800);
+  }
+}
+function garantirQuem(cb){ if (LS.get('quem', '')) cb(); else escolherQuem(cb); }
+function escolherQuem(cb){
+  abrirFolha('Quem está usando?', '<p class="dica">Seu nome vai junto com os preços que você corrigir ou cadastrar.</p><div class="quem">'
+    + ATENDENTES.map(n => '<button class="btn2 sec" data-n="' + esc(n) + '">' + esc(n) + '</button>').join('')
+    + '</div><label class="campo">Outro nome<input id="quemOutro" autocomplete="off" maxlength="30"></label><div class="linha-b"><button class="btn2" id="quemOk">Usar este nome</button></div>');
+  const ok = n => { n = String(n || '').trim(); if (!n) return; LS.set('quem', n); fecharFolha(); cb && cb(); };
+  $('#folhaCorpo').querySelectorAll('[data-n]').forEach(b => b.onclick = () => ok(b.dataset.n));
+  $('#quemOk').onclick = () => ok($('#quemOutro').value);
+}
+function pedirTexto(tit, msg, tipo){
+  return new Promise(res => {
+    abrirFolha(tit, '<p class="dica">' + esc(msg) + '</p><label class="campo">' + esc(tit) + '<input id="ptInp" type="' + (tipo || 'text') + '" autocomplete="off"></label><div class="linha-b"><button class="btn2" id="ptOk">OK</button><button class="btn2 sec" id="ptCan">Cancelar</button></div>');
+    let feito = false; const fim = v => { if (feito) return; feito = true; fecharFolha(); res(v); };
+    $('#ptOk').onclick = () => fim($('#ptInp').value);
+    $('#ptCan').onclick = () => fim(null);
+    $('#ptInp').addEventListener('keydown', e => { if (e.key === 'Enter') fim($('#ptInp').value); });
+    setTimeout(() => $('#ptInp').focus(), 60);
+  });
+}
+const lerPreco = v => { const n = numBR(v); return n && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
+function formPreco(p){
+  garantirQuem(() => {
+    abrirFolha('Corrigir preço', '<div class="base-info"><b>' + esc(p.d) + '</b><br>Preço na consulta: R$ ' + esc(brl(p.p)) + '</div>'
+      + '<label class="campo">Preço certo (R$)<input id="fPreco" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>'
+      + '<label class="campo">Observação (opcional)<input id="fObs" autocomplete="off" maxlength="120" placeholder="Ex.: etiqueta da prateleira diz 7,99"></label>'
+      + '<div class="linha-b"><button class="btn2" id="fSalvar">Salvar preço</button></div><p class="dica">Salvo por ' + esc(LS.get('quem', '')) + '. O preço novo já aparece para todas.</p>');
+    setTimeout(() => $('#fPreco').focus(), 80);
+    $('#fSalvar').onclick = () => {
+      const v = lerPreco($('#fPreco').value);
+      if (!v) { toast('Digite um preço válido.'); return; }
+      const reg = { id: novoId(), tipo: 'preco', codigo: (p.c && p.c[0]) || '', descricao: p.d, descOriginal: p.o || p.d, precoAntigo: p.pAnt != null ? p.pAnt : p.p, precoNovo: v, quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: $('#fObs').value.trim(), status: 'ativo' };
+      fecharFolha(); enviar(reg); reMostrar();
+    };
+  });
+}
+function formCadastro(cod){
+  garantirQuem(() => {
+    abrirFolha('Cadastrar produto', '<label class="campo">Código de barras<input id="cCod" inputmode="numeric" autocomplete="off" value="' + esc(cod || '') + '"></label>'
+      + '<label class="campo">Nome do produto<input id="cNome" autocomplete="off" maxlength="120" placeholder="Ex.: Copo papel 200ml Stitch 8 un."></label>'
+      + '<label class="campo">Preço (R$)<input id="cPreco" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>'
+      + '<label class="campo">Observação (opcional)<input id="cObs" autocomplete="off" maxlength="120"></label>'
+      + '<div class="linha-b"><button class="btn2" id="cSalvar">Cadastrar</button></div>');
+    setTimeout(() => $('#cNome').focus(), 80);
+    $('#cSalvar').onclick = () => {
+      const nome = $('#cNome').value.trim().replace(/\s+/g, ' '), v = lerPreco($('#cPreco').value), c = $('#cCod').value.replace(/\D/g, '');
+      if (!nome) { toast('Digite o nome do produto.'); return; }
+      if (!v) { toast('Digite um preço válido.'); return; }
+      const reg = { id: novoId(), tipo: 'novo', codigo: c, descricao: nome.toUpperCase(), descOriginal: nome.toUpperCase(), precoAntigo: '', precoNovo: v, quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: $('#cObs').value.trim(), status: 'ativo' };
+      naoEnc = naoEnc.filter(n => codN(n.c) !== codN(c)); LS.set('naoEnc', naoEnc);
+      fecharFolha(); enviar(reg);
+      const p = (c && porCodigo(c)[0]) || view.find(x => x.d === reg.descricao);
+      if (p) mostrar([p], c);
+    };
+  });
+}
+
+/* tela do gerente */
+let filtroAj = 'ativo';
+function telaAjustes(){
+  const lista = ajustes.concat(fila.map(a => Object.assign({}, a, { naFila: true })))
+    .filter(a => filtroAj === 'todos' || a.status === filtroAj)
+    .sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+  const nAtivo = ajustes.filter(a => a.status === 'ativo').length;
+  const chip = (k, t) => '<button class="chip" aria-pressed="' + (filtroAj === k) + '" data-f="' + k + '">' + t + '</button>';
+  abrirFolha('Ajustes das atendentes',
+    '<p class="dica">' + (apiOk() ? 'Planilha Google · ' + esc(estadoSync || 'sincronizando…') : 'Servidor não configurado: os ajustes ficam só neste celular.') + (fila.length ? ' · ' + fila.length + ' aguardando envio' : '') + '</p>'
+    + '<div class="chips">' + chip('ativo', 'Para exportar (' + nAtivo + ')') + chip('exportado', 'Exportados') + chip('descartado', 'Descartados') + chip('todos', 'Todos') + '</div>'
+    + (lista.length ? '<ul class="ajl">' + lista.slice(0, 300).map(a => '<li><div class="t"><span class="tipo ' + (a.tipo === 'novo' ? 'n' : 'p') + '">' + (a.tipo === 'novo' ? 'Novo' : 'Preço') + '</span> ' + esc(a.descricao) + '</div>'
+      + '<div class="v">' + (a.tipo === 'preco' && a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>'
+      + '<div class="m">' + esc(a.quem || '?') + ' · ' + esc(new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (a.codigo ? ' · ' + esc(a.codigo) : '') + (a.naFila ? ' · <i>não enviado</i>' : a.status !== 'ativo' ? ' · ' + esc(a.status) : '') + '</div>'
+      + (a.obs ? '<div class="m">“' + esc(a.obs) + '”</div>' : '')
+      + (a.status === 'ativo' && !a.naFila ? '<button class="desc" data-id="' + esc(a.id) + '">Descartar</button>' : '') + '</li>').join('') + '</ul>' : '<p class="vazio">Nada aqui.</p>')
+    + '<div class="linha-b"><button class="btn2" id="ajExp"' + (nAtivo ? '' : ' disabled') + '>Exportar planilha para o BamboPreços (' + nAtivo + ')</button></div>'
+    + '<div class="linha-b"><button class="btn2 sec" id="ajAtu">Atualizar</button></div>'
+    + '<details class="cfg"><summary>Configurar servidor</summary><label class="campo">Endereço do Apps Script<input id="cfgApi" autocomplete="off" value="' + esc(LS.get('api', '')) + '" placeholder="' + esc(apiOk() && !LS.get('api', '') ? 'usando o endereço padrão' : 'https://script.google.com/macros/s/…/exec') + '"></label><div class="linha-b"><button class="btn2 sec" id="cfgOk">Salvar endereço</button><button class="btn2 sec" id="cfgSenha">Trocar senhas</button></div></details>');
+  $('#folhaCorpo').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtroAj = b.dataset.f; telaAjustes(); });
+  $('#folhaCorpo').querySelectorAll('[data-id]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await chamarSenha('descartar', [[b.dataset.id]], true, { gerente: LS.get('senhaGer', '') }); ajustes.forEach(a => { if (a.id === b.dataset.id) a.status = 'descartado'; }); LS.set('ajustes', ajustes); if (base) { indexar(); reMostrar(); } telaAjustes(); toast('Descartado'); }
+    catch(e) { b.disabled = false; toast(e.message === 'GERENTE' ? 'Senha do gerente incorreta.' : 'Não consegui descartar: ' + e.message, 3500); }
+  });
+  $('#ajExp').onclick = exportarAjustes;
+  $('#ajAtu').onclick = async () => { await sincronizar(true); telaAjustes(); };
+  $('#cfgOk').onclick = () => { LS.set('api', $('#cfgApi').value.trim()); toast('Endereço salvo'); sincronizar(true).then(telaAjustes); };
+  $('#cfgSenha').onclick = () => { LS.set('senha', ''); LS.set('senhaGer', ''); toast('Senhas apagadas deste celular. Serão pedidas de novo.'); };
+}
+async function exportarAjustes(){
+  const ativos = ajustes.filter(a => a.status === 'ativo').sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  if (!ativos.length) return;
+  // um por produto: fica o mais recente
+  const ult = new Map();
+  for (const a of ativos) ult.set(codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao), a);
+  const hoje = new Date(), dd = String(hoje.getDate()).padStart(2, '0'), mm = String(hoje.getMonth() + 1).padStart(2, '0');
+  const linhas = [...ult.values()].map(a => ({
+    'Qtd': 1, 'Descrição': String(a.descOriginal || a.descricao), 'Valor': Number(a.precoNovo), 'Cod': String(a.codigo || ''),
+    'Tipo': a.tipo === 'novo' ? 'Produto novo' : 'Preço corrigido', 'Preço anterior': a.precoAntigo === '' ? '' : Number(a.precoAntigo),
+    'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || ''
+  }));
+  try {
+    const X = await carregarXLSX();
+    const ws = X.utils.json_to_sheet(linhas);
+    ws['!cols'] = [{ wch: 5 }, { wch: 55 }, { wch: 10 }, { wch: 16 }, { wch: 15 }, { wch: 13 }, { wch: 10 }, { wch: 11 }, { wch: 40 }];
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Planilha1');
+    X.writeFile(wb, 'ajustes consulta ' + dd + mm + '.xlsx');
+  } catch(e) { toast('Não consegui gerar a planilha: ' + e.message, 4000); return; }
+  try {
+    await chamarSenha('marcarExportados', [ativos.map(a => a.id)], true, { gerente: LS.get('senhaGer', '') });
+    ativos.forEach(a => { a.status = 'exportado'; }); LS.set('ajustes', ajustes); telaAjustes();
+    toast('Planilha baixada ✔ Coloque em Downloads\\excel e abra o BamboPreços.', 5000);
+  } catch(e) { toast('Planilha baixada, mas não marquei como exportados (' + (e.message === 'GERENTE' ? 'senha do gerente' : e.message) + ').', 5000); }
+}
+
 let tT = 0;
 function toast(m, ms = 2200){ const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
 
 pintarHist();
-iniciarBase();
+iniciarBase().then(() => sincronizar());
+setInterval(() => { if (!document.hidden) sincronizar(); }, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
 }
 </script>
 </body>
