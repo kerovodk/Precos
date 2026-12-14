@@ -225,7 +225,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.2';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.3';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -1047,12 +1047,16 @@ async function exportarAjustes(){
     const ws = X.utils.json_to_sheet(linhas);
     ws['!cols'] = [{ wch: 5 }, { wch: 55 }, { wch: 10 }, { wch: 16 }, { wch: 15 }, { wch: 13 }, { wch: 10 }, { wch: 11 }, { wch: 30 }, { wch: 16 }, { wch: 9 }];
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Planilha1');
-    X.writeFile(wb, 'ajustes consulta ' + dd + mm + '.xlsx');
+    // nome único: número em sequência + data e hora (ex.: ajustes consulta 007 - 14-12 19h25.xlsx)
+    const nExp = (LS.get('nExport', 0) || 0) + 1; LS.set('nExport', nExp);
+    const hh = String(hoje.getHours()).padStart(2, '0'), mi = String(hoje.getMinutes()).padStart(2, '0');
+    const nomeArq = 'ajustes consulta ' + String(nExp).padStart(3, '0') + ' - ' + dd + '-' + mm + ' ' + hh + 'h' + mi + '.xlsx';
+    X.writeFile(wb, nomeArq); window.__ultExp = nomeArq;
   } catch(e) { toast('Não consegui gerar a planilha: ' + e.message, 4000); return; }
   try {
     await chamarSenha('marcarExportados', [ativos.map(a => a.id)], true, { gerente: LS.get('senhaGer', '') });
     ativos.forEach(a => { a.status = 'exportado'; }); LS.set('ajustes', ajustes); telaAjustes();
-    toast('Planilha baixada ✔ Coloque em Downloads\\excel e abra o BamboPreços.', 5000);
+    toast('Planilha baixada ✔ ' + (window.__ultExp || '') + ' · Importe no BamboPreços.', 6000);
   } catch(e) { toast('Planilha baixada, mas não marquei como exportados (' + (e.message === 'GERENTE' ? 'senha do gerente' : e.message) + ').', 5000); }
 }
 
