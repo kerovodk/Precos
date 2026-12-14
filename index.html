@@ -225,7 +225,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.1';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.2';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -482,7 +482,7 @@ function cartao(p, codLido){
     + '<div class="preco"><span class="rs">R$</span><span class="v num">' + esc(int) + ',' + esc(dec) + '</span><span class="un">' + (lidoCaixa ? 'a caixa' : ehCodCaixa ? 'cada unidade' : 'cada') + '</span></div>'
     + cx + '<div class="tags">' + tags.join('') + '</div>' + ger
     + (ligando ? '<div class="liga"><b>Este é o produto do código ' + esc(ligando) + '?</b><label class="campo">Unidades na caixa (opcional)<input id="vUn" inputmode="numeric" autocomplete="off" placeholder="ex.: 12"></label><button class="bigbtn" data-acao="ligar">Sim, ligar o código</button></div>'
-               : '<div class="acoes"><button class="acao" data-acao="preco">Preço diferente? Corrigir</button></div>') + '</article>';
+               : '<div class="acoes"><button class="acao" data-acao="preco">Preço ou código errado? Corrigir</button></div>') + '</article>';
 }
 function itemLista(p, i){
   const c = (p.c && p.c[0]) || '';
@@ -492,15 +492,15 @@ let ultimos = [];  // itens exibidos nas listas clicáveis
 function mostrar(prods, codLido){
   const res = $('#res');
   if (!prods.length) {
-    atual = null;
+    atual = null; if (codLido) ultimoNaoAchado = String(codLido).replace(/\D/g, '');
     const ja = jaEnviado(codLido);
     res.innerHTML = '<div class="nao"><b>Sem cadastro</b><div class="num">' + esc(codLido) + '</div><p>Esse código não está na lista de preços.</p>'
       + (ja ? '<p class="enviado">✔ Já enviado para cadastro por ' + esc(ja.quem || '?') + ' em ' + esc(new Date(ja.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + '</p>'
             : '<button class="bigbtn" id="btnCad">Enviar para cadastro</button>')
       + (ligando ? '<p class="dica">A caixa também não está na lista. Tente buscar o produto pelo nome.</p>'
-                 : '<button class="btn2 sec vcx" id="btnLiga">Veio em caixa? Achar o produto</button>') + '</div>';
+                 : '<button class="btn2 sec vcx" id="btnLiga">Veio em caixa? Achar o produto</button><button class="btn2 sec vcx" id="btnProcura">🔍 Procurar produto</button>') + '</div>';
     if (!ja) $('#btnCad').onclick = () => enviarCadastro(codLido);
-    if (!ligando) $('#btnLiga').onclick = () => iniciarLigacao(codLido);
+    if (!ligando) { $('#btnLiga').onclick = () => iniciarLigacao(codLido); $('#btnProcura').onclick = () => procurarParaLigar(codLido); }
     const k = codN(codLido);
     if (k && !ja && !naoEnc.some(n => codN(n.c) === k)) { naoEnc.unshift({ c: String(codLido), t: Date.now() }); naoEnc = naoEnc.slice(0, 300); LS.set('naoEnc', naoEnc); }
     return;
@@ -527,10 +527,42 @@ function iniciarLigacao(cod){
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 }
+/* procurar um produto (por código ou descrição) e ligar a ele o código de barras lido */
+function buscarProdutos(q){
+  const dig = String(q || '').replace(/\D/g, '');
+  if (dig.length >= 4 && dig.length === String(q).replace(/\s/g, '').length) {
+    const out = [], vistos = new Set();
+    for (const p of porCodigo(dig)) { out.push(p); vistos.add(p); }
+    for (const p of view) { if (out.length >= 60) break; if (vistos.has(p)) continue; const cods = [...(p.c || []), ...(p.cx || []), p.cc || '', p.k || ''].map(String); if (cods.some(c => c.includes(dig))) { out.push(p); vistos.add(p); } }
+    return out;
+  }
+  return buscar(q);
+}
+function procurarParaLigar(cod){
+  garantirQuem(() => {
+    const c = String(cod || '').replace(/\D/g, '');
+    abrirFolha('Procurar produto', '<div class="base-info">Código lido: <b>' + esc(c) + '</b><br>Ache o produto e toque nele para ligar este código.</div>'
+      + '<label class="campo">Código ou descrição<input id="pqQ" autocomplete="off" placeholder="Ex.: bala banana ou 7898962"></label>'
+      + '<ul class="lista" id="pqRes"></ul>');
+    const q = $('#pqQ'), ul = $('#pqRes'); let res = [];
+    const pintar = () => {
+      res = q.value.trim().length >= 2 ? buscarProdutos(q.value) : [];
+      ul.innerHTML = res.length ? res.map((p, i) => itemLista(p, i)).join('') : (q.value.trim().length >= 2 ? '<li class="dica" style="padding:10px">Nada encontrado.</li>' : '');
+    };
+    q.oninput = pintar; setTimeout(() => q.focus(), 80);
+    ul.onclick = (e) => {
+      const b = e.target.closest('button[data-i]'); if (!b) return; const p = res[+b.dataset.i]; if (!p) return;
+      ul.innerHTML = '<li style="padding:12px"><b>' + esc(p.d) + '</b><br><span class="dica">R$ ' + esc(brl(p.p)) + ((p.c && p.c[0]) ? ' · ' + esc(p.c[0]) : '') + '</span>'
+        + '<p>Ligar o código <b>' + esc(c) + '</b> a este produto?</p><div class="linha-b"><button class="btn2 sec" id="pqVoltar">Voltar</button><button class="btn2" id="pqSim">Sim, ligar</button></div></li>';
+      $('#pqVoltar').onclick = pintar;
+      $('#pqSim').onclick = () => { fecharFolha(); ligarCodigo(p, c, '', 'mesmo produto com outro código de barras'); toast('Código ligado. Vai para o BamboPreços na próxima exportação.'); };
+    };
+  });
+}
 function pararLigacao(){ ligando = null; $('#ligando').hidden = true; $('#res').innerHTML = ''; atual = null; }
-function ligarCodigo(p, cod, un){
+function ligarCodigo(p, cod, un, obs){
   const u = parseInt(String(un || '').replace(/\D/g, ''), 10);
-  const reg = { id: novoId(), tipo: 'vinculo', codigo: cod, descricao: p.d, descOriginal: p.o || p.d, codigoProduto: (p.c && p.c[0]) || p.cc || '', unidades: u > 1 ? u : '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: '', status: 'ativo' };
+  const reg = { id: novoId(), tipo: 'vinculo', codigo: cod, descricao: p.d, descOriginal: p.o || p.d, codigoProduto: (p.c && p.c[0]) || p.cc || '', unidades: u > 1 ? u : '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: obs || '', status: 'ativo' };
   naoEnc = naoEnc.filter(n => codN(n.c) !== codN(cod)); LS.set('naoEnc', naoEnc);
   ligando = null; $('#ligando').hidden = true;
   enviar(reg);
@@ -859,7 +891,7 @@ function montarView(){
   }
   return v;
 }
-let ultimoCod = '';
+let ultimoCod = '', ultimoNaoAchado = '';
 function reMostrar(){
   if (!atual || !$('#res .cartao')) return;
   const n = (atual.c && atual.c[0] && porCodigo(atual.c[0])[0]) || view.find(x => x.d === atual.d);
@@ -917,16 +949,26 @@ function pedirTexto(tit, msg, tipo){
 const lerPreco = v => { const n = numBR(v); return n && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
 function formPreco(p){
   garantirQuem(() => {
-    abrirFolha('Corrigir preço', '<div class="base-info"><b>' + esc(p.d) + '</b><br>Preço na consulta: R$ ' + esc(brl(p.p)) + '</div>'
-      + '<label class="campo">Preço certo (R$)<input id="fPreco" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>'
+    const codAt = (p.c && p.c[0]) || '';
+    abrirFolha('Corrigir preço ou código', '<div class="base-info"><b>' + esc(p.d) + '</b><br>Preço na consulta: R$ ' + esc(brl(p.p)) + '<br>Código de barras: ' + esc(codAt || 'nenhum') + '</div>'
+      + '<label class="campo">Preço certo (R$)<input id="fPreco" inputmode="decimal" autocomplete="off" placeholder="0,00 (deixe em branco se não mudar)"></label>'
+      + '<label class="campo">Código de barras certo<input id="fCod" inputmode="numeric" autocomplete="off" placeholder="deixe em branco se não mudar"></label>'
+      + (ultimoNaoAchado && !(p.c || []).some(x => codN(x) === codN(ultimoNaoAchado)) ? '<button class="btn2 sec" id="fUsarLido" style="margin:-4px 0 10px">Usar o último código sem cadastro: ' + esc(ultimoNaoAchado) + '</button>' : '')
       + '<label class="campo">Observação (opcional)<input id="fObs" autocomplete="off" maxlength="120" placeholder="Ex.: etiqueta da prateleira diz 7,99"></label>'
-      + '<div class="linha-b"><button class="btn2" id="fSalvar">Salvar preço</button></div><p class="dica">Salvo por ' + esc(LS.get('quem', '')) + '. O preço novo já aparece para todas.</p>');
+      + '<div class="linha-b"><button class="btn2" id="fSalvar">Salvar</button></div><p class="dica">Salvo por ' + esc(LS.get('quem', '')) + '. O preço novo já aparece para todas; o código vai para o BamboPreços na próxima exportação.</p>');
+    if ($('#fUsarLido')) $('#fUsarLido').onclick = () => { $('#fCod').value = ultimoNaoAchado; };
     setTimeout(() => $('#fPreco').focus(), 80);
     $('#fSalvar').onclick = () => {
-      const v = lerPreco($('#fPreco').value);
-      if (!v) { toast('Digite um preço válido.'); return; }
-      const reg = { id: novoId(), tipo: 'preco', codigo: (p.c && p.c[0]) || '', descricao: p.d, descOriginal: p.o || p.d, precoAntigo: p.pAnt != null ? p.pAnt : p.p, precoNovo: v, quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: $('#fObs').value.trim(), status: 'ativo' };
-      fecharFolha(); enviar(reg); reMostrar();
+      const txtP = $('#fPreco').value.trim(), cod = $('#fCod').value.replace(/\D/g, '');
+      const v = txtP ? lerPreco(txtP) : null;
+      if (txtP && !v) { toast('Digite um preço válido.'); return; }
+      if (cod && (cod.length < 6 || cod.length > 14)) { toast('Código de barras inválido.'); return; }
+      if (!v && !cod) { toast('Digite o preço ou o código de barras.'); return; }
+      const obs = $('#fObs').value.trim();
+      if (v) enviar({ id: novoId(), tipo: 'preco', codigo: codAt, descricao: p.d, descOriginal: p.o || p.d, precoAntigo: p.pAnt != null ? p.pAnt : p.p, precoNovo: v, quem: LS.get('quem', ''), quando: new Date().toISOString(), obs, status: 'ativo' });
+      fecharFolha();
+      if (cod && codN(cod) !== codN(codAt)) ligarCodigo(p, cod, '', 'troca de código de barras' + (codAt ? ' (antes ' + codAt + ')' : '') + (obs ? ' · ' + obs : ''));
+      else reMostrar();
     };
   });
 }
