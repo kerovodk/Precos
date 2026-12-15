@@ -225,7 +225,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.3';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.4';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -453,7 +453,7 @@ function cartao(p, codLido){
   const dias = diasDesde(p.dt);
   const tags = [];
   if (p.k) tags.push('<span class="tag">' + esc(p.k) + '</span>');
-  if (p.aj) tags.push('<span class="tag aj">' + (p.novo ? 'cadastrado' : 'preço corrigido') + ' por ' + esc(p.aj.quem || '?') + ' · ' + esc(new Date(p.aj.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })) + (p.pAnt != null ? ' · antes R$ ' + esc(brl(p.pAnt)) : '') + '</span>');
+  if (p.aj) tags.push('<span class="tag aj">' + (p.novo ? 'cadastrado' : /^desfaz a correção/.test(p.aj.obs || '') ? 'correção desfeita' : 'preço corrigido') + ' por ' + esc(p.aj.quem || '?') + ' · ' + esc(new Date(p.aj.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })) + (p.pAnt != null ? ' · antes R$ ' + esc(brl(p.pAnt)) : '') + '</span>');
   else if (p.dt) tags.push('<span class="tag' + (dias > 120 ? ' velho' : '') + '">preço de ' + esc(dataBR(p.dt)) + (dias > 120 ? ' · confirmar' : '') + '</span>');
   if (ehCodCaixa && !p.pc) tags.unshift('<span class="tag cxl">código da caixa' + (p.m > 1 ? ' com ' + esc(p.m) + ' un.' : '') + ' · preço da unidade</span>');
   if (vinc) {
@@ -482,7 +482,10 @@ function cartao(p, codLido){
     + '<div class="preco"><span class="rs">R$</span><span class="v num">' + esc(int) + ',' + esc(dec) + '</span><span class="un">' + (lidoCaixa ? 'a caixa' : ehCodCaixa ? 'cada unidade' : 'cada') + '</span></div>'
     + cx + '<div class="tags">' + tags.join('') + '</div>' + ger
     + (ligando ? '<div class="liga"><b>Este é o produto do código ' + esc(ligando) + '?</b><label class="campo">Unidades na caixa (opcional)<input id="vUn" inputmode="numeric" autocomplete="off" placeholder="ex.: 12"></label><button class="bigbtn" data-acao="ligar">Sim, ligar o código</button></div>'
-               : '<div class="acoes"><button class="acao" data-acao="preco">Preço ou código errado? Corrigir</button></div>') + '</article>';
+               : '<div class="acoes"><button class="acao" data-acao="preco">Preço ou código errado? Corrigir</button>'
+                 + (p.aj && !p.novo && p.pAnt != null ? '<button class="acao" data-acao="reverter" style="margin-top:8px;background:#fff;border:1.5px solid var(--lin)">↶ Desfazer a correção e voltar para R$ ' + esc(brl(p.pAnt)) + '</button>' : '')
+                 + (vinc ? '<button class="acao" data-acao="desligar" style="margin-top:8px;background:#fff;border:1.5px solid var(--lin)">↶ Desfazer a ligação deste código</button>' : '')
+                 + '</div>') + '</article>';
 }
 function itemLista(p, i){
   const c = (p.c && p.c[0]) || '';
@@ -514,6 +517,8 @@ function mostrar(prods, codLido){
 let atual = null;
 $('#res').addEventListener('click', e => {
   if (e.target.closest('[data-acao=preco]') && atual) formPreco(atual);
+  if (e.target.closest('[data-acao=reverter]') && atual && atual.aj) reverterAjuste(atual.aj);
+  if (e.target.closest('[data-acao=desligar]') && atual) { const kl = codN(ultimoCod); const v = (atual.vincs || []).filter(a => codN(a.codigo) === kl).pop(); if (v) reverterAjuste(v); }
   if (e.target.closest('[data-acao=ligar]') && atual && ligando) ligarCodigo(atual, ligando, ($('#vUn') || {}).value);
 });
 let ligando = null;   // código da unidade que a atendente está ligando a um produto
@@ -560,6 +565,38 @@ function procurarParaLigar(cod){
   });
 }
 function pararLigacao(){ ligando = null; $('#ligando').hidden = true; $('#res').innerHTML = ''; atual = null; }
+/* desfazer uma alteração, uma por uma, voltando ao que estava:
+   - ainda não exportada: o registro é descartado (precisa da senha do gerente) e tudo volta como era;
+   - preço já exportado para o BamboPreços: grava uma correção de volta para o preço anterior, que vai na próxima exportação. */
+function revertidoEm(a){
+  if (a.tipo !== 'preco') return null;
+  const r = ajustes.concat(fila).find(x => x.tipo === 'preco' && x.status !== 'descartado' && String(x.quando) > String(a.quando) && codN(x.codigo) === codN(a.codigo) && String(x.descricao) === String(a.descricao) && /^desfaz a correção/.test(x.obs || '') && Number(x.precoNovo) === Number(a.precoAntigo));
+  return r ? r.quando : null;
+}
+async function reverterAjuste(a, daLista){
+  const qnd = new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const oQue = a.tipo === 'vinculo' ? 'a ligação do código ' + a.codigo : a.tipo === 'cadastro' ? 'o envio do código ' + a.codigo + ' para cadastro' : 'o preço R$ ' + brl(Number(a.precoNovo)) + (a.precoAntigo !== '' ? ' (volta para R$ ' + brl(Number(a.precoAntigo)) + ')' : '');
+  if (!confirm('Desfazer ' + oQue + ', feito por ' + (a.quem || '?') + ' em ' + qnd + '?')) return false;
+  // ainda no celular, sem ter ido para a planilha
+  if (fila.some(x => x.id === a.id)) { fila = fila.filter(x => x.id !== a.id); LS.set('fila', fila); if (base) { indexar(); reMostrar(); } toast('Desfeito.'); return true; }
+  if (a.status === 'ativo') {
+    try {
+      await chamarSenha('descartar', [[a.id]], true, { gerente: LS.get('senhaGer', '') });
+      ajustes.forEach(x => { if (x.id === a.id) x.status = 'descartado'; }); LS.set('ajustes', ajustes);
+      if (base) { indexar(); reMostrar(); } toast('Desfeito: voltou ao que estava.'); return true;
+    } catch(e) { toast(e.message === 'GERENTE' ? 'Senha do gerente incorreta.' : 'Não consegui desfazer: ' + e.message, 3500); return false; }
+  }
+  if (a.status === 'exportado' && a.tipo === 'preco' && a.precoAntigo !== '') {
+    garantirQuem(() => {
+      enviar({ id: novoId(), tipo: 'preco', codigo: a.codigo || '', descricao: a.descricao, descOriginal: a.descOriginal || a.descricao, precoAntigo: Number(a.precoNovo), precoNovo: Number(a.precoAntigo), quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: 'desfaz a correção de ' + (a.quem || '?') + ' em ' + qnd, status: 'ativo' });
+      reMostrar(); if (daLista) telaAjustes();
+      toast('Voltou para R$ ' + brl(Number(a.precoAntigo)) + '. Vai para o BamboPreços na próxima exportação.', 4000);
+    });
+    return true;
+  }
+  toast(a.tipo === 'vinculo' ? 'Essa ligação já foi para o BamboPreços: desfaça lá em “Desfazer ligação”.' : 'Não dá para desfazer este.', 4000);
+  return false;
+}
 function ligarCodigo(p, cod, un, obs){
   const u = parseInt(String(un || '').replace(/\D/g, ''), 10);
   const reg = { id: novoId(), tipo: 'vinculo', codigo: cod, descricao: p.d, descOriginal: p.o || p.d, codigoProduto: (p.c && p.c[0]) || p.cc || '', unidades: u > 1 ? u : '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: obs || '', status: 'ativo' };
@@ -1001,15 +1038,17 @@ function telaAjustes(){
       + (a.tipo === 'cadastro' || a.tipo === 'vinculo' ? '' : '<div class="v">' + (a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>')
       + '<div class="m">' + esc(a.quem || '?') + ' · ' + esc(new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (a.codigo && a.tipo === 'preco' ? ' · ' + esc(a.codigo) : '') + (a.naFila ? ' · <i>não enviado</i>' : a.status !== 'ativo' ? ' · ' + esc(a.status) : '') + '</div>'
       + (a.obs ? '<div class="m">“' + esc(a.obs) + '”</div>' : '')
-      + (a.status === 'ativo' && !a.naFila ? '<button class="desc" data-id="' + esc(a.id) + '">Descartar</button>' : '') + '</li>').join('') + '</ul>' : '<p class="vazio">Nada aqui.</p>')
+      + (a.naFila || a.status === 'ativo' ? '<button class="desc" data-id="' + esc(a.id) + '">' + (a.tipo === 'cadastro' ? 'Descartar' : '↶ Reverter') + '</button>'
+         : a.status === 'exportado' && a.tipo === 'preco' && a.precoAntigo !== '' && !revertidoEm(a) ? '<button class="desc" data-id="' + esc(a.id) + '">↶ Reverter</button>'
+         : a.status === 'exportado' && a.tipo === 'vinculo' ? '<div class="m" style="color:var(--roxo2)">Já foi para o BamboPreços: para desfazer, use “Desfazer ligação” no produto lá.</div>' : '')
+      + (revertidoEm(a) ? '<div class="m" style="color:var(--roxo2)">↶ desfeito em ' + esc(new Date(revertidoEm(a)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + '</div>' : '') + '</li>').join('') + '</ul>' : '<p class="vazio">Nada aqui.</p>')
     + '<div class="linha-b"><button class="btn2" id="ajExp"' + (nAtivo ? '' : ' disabled') + '>Exportar planilha para o BamboPreços (' + nAtivo + ')</button></div>'
     + '<div class="linha-b"><button class="btn2 sec" id="ajAtu">Atualizar</button></div>'
     + '<details class="cfg"><summary>Configurar servidor</summary><label class="campo">Endereço do Apps Script<input id="cfgApi" autocomplete="off" value="' + esc(LS.get('api', '')) + '" placeholder="' + esc(apiOk() && !LS.get('api', '') ? 'usando o endereço padrão' : 'https://script.google.com/macros/s/…/exec') + '"></label><div class="linha-b"><button class="btn2 sec" id="cfgOk">Salvar endereço</button><button class="btn2 sec" id="cfgSenha">Trocar senhas</button></div></details>');
   $('#folhaCorpo').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtroAj = b.dataset.f; telaAjustes(); });
   $('#folhaCorpo').querySelectorAll('[data-id]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { await chamarSenha('descartar', [[b.dataset.id]], true, { gerente: LS.get('senhaGer', '') }); ajustes.forEach(a => { if (a.id === b.dataset.id) a.status = 'descartado'; }); LS.set('ajustes', ajustes); if (base) { indexar(); reMostrar(); } telaAjustes(); toast('Descartado'); }
-    catch(e) { b.disabled = false; toast(e.message === 'GERENTE' ? 'Senha do gerente incorreta.' : 'Não consegui descartar: ' + e.message, 3500); }
+    const a = ajustes.find(x => x.id === b.dataset.id) || fila.find(x => x.id === b.dataset.id); if (!a) return;
+    b.disabled = true; const ok = await reverterAjuste(a, true); if (!ok) b.disabled = false; else telaAjustes();
   });
   $('#ajExp').onclick = exportarAjustes;
   $('#ajAtu').onclick = async () => { await sincronizar(true); telaAjustes(); };
