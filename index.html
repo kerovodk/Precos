@@ -200,7 +200,7 @@ textarea.cp{width:100%;min-height:150px;border-radius:12px;border:1px solid var(
 .ajl .m{color:var(--mut);font-size:12.5px}
 .ajl .desc{position:absolute;right:0;top:8px;min-height:36px;padding:0 10px;border-radius:10px;background:var(--lin);font-weight:700;font-size:13px}
 .tipo{font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;color:#fff;background:var(--roxo2)}
-.tipo.n{background:var(--ok)}.tipo.l{background:#0a7ea4}
+.tipo.n{background:var(--ok)}.tipo.l{background:#0a7ea4}.tipo.r{background:#b23b52}
 .btn2:disabled{opacity:.45}
 .cfg{margin-top:14px;font-size:14px}.cfg summary{cursor:pointer;color:var(--mut);font-weight:700;min-height:36px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:#1d1228;color:#fff;padding:10px 16px;border-radius:12px;z-index:30;font-weight:700;max-width:92vw;text-align:center}
@@ -225,7 +225,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.4';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.5';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -287,7 +287,7 @@ function indexar(){
     (p.cx || []).forEach(c => add(c, i));
     // códigos que aparecem dentro da descrição (ex.: "(CP SY1292 B/6988909612927)")
     const m = String(p.d).match(/\d{8,14}/g);
-    if (m) m.forEach(d => { if (gtinOk(d)) add(d, i); });
+    if (m) { const tir = new Set((p.tirados || []).map(a => codN(a.codigo))); m.forEach(d => { if (gtinOk(d) && !tir.has(codN(d))) add(d, i); }); }
     normDesc.push(norm(p.d) + ' ' + (p.c || []).join(' ') + (p.o ? ' ' + norm(p.o) : ''));
   });
   pintarInfo();
@@ -568,6 +568,29 @@ function pararLigacao(){ ligando = null; $('#ligando').hidden = true; $('#res').
 /* desfazer uma alteração, uma por uma, voltando ao que estava:
    - ainda não exportada: o registro é descartado (precisa da senha do gerente) e tudo volta como era;
    - preço já exportado para o BamboPreços: grava uma correção de volta para o preço anterior, que vai na próxima exportação. */
+/* tirar um código de barras de um produto (ligação errada, código repetido…) */
+function removidoEm(a){
+  const r = ajustes.concat(fila).find(x => x.tipo === 'desvinculo' && x.status !== 'descartado' && codN(x.codigo) === codN(a.codigo) && String(x.quando) > String(a.quando));
+  return r ? r.quando : null;
+}
+async function tirarCodigo(p, cod){
+  const k = codN(cod); const outros = (p.c || []).filter(c => codN(c) !== k);
+  if (!confirm('Tirar o código ' + cod + ' de “' + p.d + '”?' + (outros.length ? '' : '\n\nO produto vai ficar sem código de barras.'))) return;
+  // precisa da senha do gerente
+  try { await chamarSenha('descartar', [[]], true, { gerente: LS.get('senhaGer', '') }); }
+  catch(e) { toast(e.message === 'GERENTE' ? 'Senha do gerente incorreta.' : 'Não consegui: ' + e.message, 3500); return; }
+  // se o código veio de uma ligação que ainda não foi exportada, basta cancelar a ligação
+  const lig = ajustes.concat(fila).filter(x => x.tipo === 'vinculo' && x.status === 'ativo' && codN(x.codigo) === k).pop();
+  if (lig && fila.some(x => x.id === lig.id)) { fila = fila.filter(x => x.id !== lig.id); LS.set('fila', fila); if (base) { indexar(); reMostrar(); } toast('Código tirado.'); return; }
+  if (lig) {
+    try { await chamarSenha('descartar', [[lig.id]], true, { gerente: LS.get('senhaGer', '') }); ajustes.forEach(x => { if (x.id === lig.id) x.status = 'descartado'; }); LS.set('ajustes', ajustes); if (base) { indexar(); reMostrar(); } toast('Código tirado.'); return; }
+    catch(e) { toast('Não consegui: ' + e.message, 3500); return; }
+  }
+  garantirQuem(() => {
+    enviar({ id: novoId(), tipo: 'desvinculo', codigo: String(cod), descricao: p.d, descOriginal: p.o || p.d, codigoProduto: outros[0] || p.cc || '', unidades: '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: '', status: 'ativo' });
+    toast('Código tirado. Vai para o BamboPreços na próxima exportação.', 4000);
+  });
+}
 function revertidoEm(a){
   if (a.tipo !== 'preco') return null;
   const r = ajustes.concat(fila).find(x => x.tipo === 'preco' && x.status !== 'descartado' && String(x.quando) > String(a.quando) && codN(x.codigo) === codN(a.codigo) && String(x.descricao) === String(a.descricao) && /^desfaz a correção/.test(x.obs || '') && Number(x.precoNovo) === Number(a.precoAntigo));
@@ -594,7 +617,13 @@ async function reverterAjuste(a, daLista){
     });
     return true;
   }
-  toast(a.tipo === 'vinculo' ? 'Essa ligação já foi para o BamboPreços: desfaça lá em “Desfazer ligação”.' : 'Não dá para desfazer este.', 4000);
+  if (a.tipo === 'vinculo' && a.status === 'exportado') {
+    const p = view.find(x => (x.c || []).concat(x.cx || []).some(c => codN(c) === codN(a.codigo)));
+    if (p) { tirarCodigo(p, a.codigo); return true; }
+    enviar({ id: novoId(), tipo: 'desvinculo', codigo: String(a.codigo), descricao: a.descricao, descOriginal: a.descOriginal || a.descricao, codigoProduto: a.codigoProduto || '', unidades: '', precoAntigo: '', precoNovo: '', quem: LS.get('quem', ''), quando: new Date().toISOString(), obs: 'desfaz a ligação de ' + (a.quem || '?') + ' em ' + qnd, status: 'ativo' });
+    toast('Código tirado. Vai para o BamboPreços na próxima exportação.', 4000); return true;
+  }
+  toast('Não dá para desfazer este.', 4000);
   return false;
 }
 function ligarCodigo(p, cod, un, obs){
@@ -908,6 +937,19 @@ function montarView(){
   v.forEach((p, i) => { (p.c || []).forEach(c => { const k = codN(c); if (k && !porCod.has(k)) porCod.set(k, i); }); if (!porDesc.has(p.d)) porDesc.set(p.d, i); if (p.o && !porDesc.has(p.o)) porDesc.set(p.o, i); });
   for (const a of regs) {
     const k = codN(a.codigo), preco = Number(a.precoNovo);
+    if (a.tipo === 'desvinculo') {
+      const kp = codN(a.codigoProduto);
+      let i = kp ? porCod.get(kp) : undefined;
+      if (i === undefined && a.descOriginal) i = porDesc.get(String(a.descOriginal));
+      if (i === undefined && a.descricao) i = porDesc.get(String(a.descricao));
+      if (i === undefined && k) i = porCod.get(k);
+      if (i !== undefined && k) {
+        const fora = (x) => codN(x) !== k;
+        v[i] = Object.assign({}, v[i], { c: (v[i].c || []).filter(fora), cx: (v[i].cx || []).filter(fora), cc: codN(v[i].cc) === k ? '' : v[i].cc, vincs: (v[i].vincs || []).filter(x => codN(x.codigo) !== k), tirados: [...(v[i].tirados || []), a] });
+        if (porCod.get(k) === i) porCod.delete(k);
+      }
+      continue;
+    }
     if (a.tipo === 'vinculo') {
       const kp = codN(a.codigoProduto);
       let i = kp ? porCod.get(kp) : undefined;
@@ -989,11 +1031,13 @@ function formPreco(p){
     const codAt = (p.c && p.c[0]) || '';
     abrirFolha('Corrigir preço ou código', '<div class="base-info"><b>' + esc(p.d) + '</b><br>Preço na consulta: R$ ' + esc(brl(p.p)) + '<br>Código de barras: ' + esc(codAt || 'nenhum') + '</div>'
       + '<label class="campo">Preço certo (R$)<input id="fPreco" inputmode="decimal" autocomplete="off" placeholder="0,00 (deixe em branco se não mudar)"></label>'
+      + ([...(p.c || []), ...(p.cx || [])].length ? '<div class="campo" style="margin-bottom:10px">Códigos de barras deste produto<ul id="fCods" style="list-style:none;margin:6px 0 0;padding:0">' + [...new Set([...(p.c || []).map(String), ...(p.cx || []).map(c => String(c))])].map(c => '<li style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--lin)"><span class="num" style="flex:1">' + esc(c) + ((p.cx || []).map(String).includes(c) ? ' <small>(caixa)</small>' : '') + '</span><button class="btn2 sec" data-tirar="' + esc(c) + '" style="width:auto;min-height:34px;padding:0 12px;color:#b23b52">✕ Tirar</button></li>').join('') + '</ul></div>' : '')
       + '<label class="campo">Código de barras certo<input id="fCod" inputmode="numeric" autocomplete="off" placeholder="deixe em branco se não mudar"></label>'
       + (ultimoNaoAchado && !(p.c || []).some(x => codN(x) === codN(ultimoNaoAchado)) ? '<button class="btn2 sec" id="fUsarLido" style="margin:-4px 0 10px">Usar o último código sem cadastro: ' + esc(ultimoNaoAchado) + '</button>' : '')
       + '<label class="campo">Observação (opcional)<input id="fObs" autocomplete="off" maxlength="120" placeholder="Ex.: etiqueta da prateleira diz 7,99"></label>'
       + '<div class="linha-b"><button class="btn2" id="fSalvar">Salvar</button></div><p class="dica">Salvo por ' + esc(LS.get('quem', '')) + '. O preço novo já aparece para todas; o código vai para o BamboPreços na próxima exportação.</p>');
     if ($('#fUsarLido')) $('#fUsarLido').onclick = () => { $('#fCod').value = ultimoNaoAchado; };
+    if ($('#fCods')) $('#fCods').onclick = (e) => { const b = e.target.closest('[data-tirar]'); if (b) { fecharFolha(); tirarCodigo(p, b.dataset.tirar); } };
     setTimeout(() => $('#fPreco').focus(), 80);
     $('#fSalvar').onclick = () => {
       const txtP = $('#fPreco').value.trim(), cod = $('#fCod').value.replace(/\D/g, '');
@@ -1034,13 +1078,14 @@ function telaAjustes(){
   abrirFolha('Ajustes das atendentes',
     '<p class="dica">' + (apiOk() ? 'Planilha Google · ' + esc(estadoSync || 'sincronizando…') : 'Servidor não configurado: os ajustes ficam só neste celular.') + (fila.length ? ' · ' + fila.length + ' aguardando envio' : '') + '</p>'
     + '<div class="chips">' + chip('ativo', 'Para exportar (' + nAtivo + ')') + chip('exportado', 'Exportados') + chip('descartado', 'Descartados') + chip('todos', 'Todos') + '</div>'
-    + (lista.length ? '<ul class="ajl">' + lista.slice(0, 300).map(a => '<li><div class="t"><span class="tipo ' + (a.tipo === 'cadastro' ? 'n' : a.tipo === 'vinculo' ? 'l' : 'p') + '">' + (a.tipo === 'cadastro' ? 'Sem cadastro' : a.tipo === 'vinculo' ? 'Código ligado' : 'Preço') + '</span> ' + esc(a.tipo === 'cadastro' ? 'Código ' + a.codigo : a.tipo === 'vinculo' ? 'Código ' + a.codigo + ' → ' + a.descricao + (Number(a.unidades) > 1 ? ' (caixa com ' + a.unidades + ' un.)' : '') : a.descricao) + '</div>'
-      + (a.tipo === 'cadastro' || a.tipo === 'vinculo' ? '' : '<div class="v">' + (a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>')
+    + (lista.length ? '<ul class="ajl">' + lista.slice(0, 300).map(a => '<li><div class="t"><span class="tipo ' + (a.tipo === 'cadastro' ? 'n' : a.tipo === 'vinculo' ? 'l' : a.tipo === 'desvinculo' ? 'r' : 'p') + '">' + (a.tipo === 'cadastro' ? 'Sem cadastro' : a.tipo === 'vinculo' ? 'Código ligado' : a.tipo === 'desvinculo' ? 'Código removido' : 'Preço') + '</span> ' + esc(a.tipo === 'cadastro' ? 'Código ' + a.codigo : a.tipo === 'vinculo' ? 'Código ' + a.codigo + ' → ' + a.descricao + (Number(a.unidades) > 1 ? ' (caixa com ' + a.unidades + ' un.)' : '') : a.tipo === 'desvinculo' ? 'Código ' + a.codigo + ' tirado de ' + a.descricao : a.descricao) + '</div>'
+      + (a.tipo === 'cadastro' || a.tipo === 'vinculo' || a.tipo === 'desvinculo' ? '' : '<div class="v">' + (a.precoAntigo !== '' ? 'R$ ' + esc(brl(Number(a.precoAntigo))) + ' → ' : '') + '<b>R$ ' + esc(brl(Number(a.precoNovo))) + '</b></div>')
       + '<div class="m">' + esc(a.quem || '?') + ' · ' + esc(new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (a.codigo && a.tipo === 'preco' ? ' · ' + esc(a.codigo) : '') + (a.naFila ? ' · <i>não enviado</i>' : a.status !== 'ativo' ? ' · ' + esc(a.status) : '') + '</div>'
       + (a.obs ? '<div class="m">“' + esc(a.obs) + '”</div>' : '')
       + (a.naFila || a.status === 'ativo' ? '<button class="desc" data-id="' + esc(a.id) + '">' + (a.tipo === 'cadastro' ? 'Descartar' : '↶ Reverter') + '</button>'
+         : a.status === 'exportado' && a.tipo === 'vinculo' && !removidoEm(a) ? '<button class="desc" data-id="' + esc(a.id) + '">✕ Tirar código</button>'
          : a.status === 'exportado' && a.tipo === 'preco' && a.precoAntigo !== '' && !revertidoEm(a) ? '<button class="desc" data-id="' + esc(a.id) + '">↶ Reverter</button>'
-         : a.status === 'exportado' && a.tipo === 'vinculo' ? '<div class="m" style="color:var(--roxo2)">Já foi para o BamboPreços: para desfazer, use “Desfazer ligação” no produto lá.</div>' : '')
+         : a.status === 'exportado' && a.tipo === 'vinculo' ? '<div class="m" style="color:var(--roxo2)">✕ código tirado em ' + esc(new Date(removidoEm(a)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + '</div>' : '')
       + (revertidoEm(a) ? '<div class="m" style="color:var(--roxo2)">↶ desfeito em ' + esc(new Date(revertidoEm(a)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + '</div>' : '') + '</li>').join('') + '</ul>' : '<p class="vazio">Nada aqui.</p>')
     + '<div class="linha-b"><button class="btn2" id="ajExp"' + (nAtivo ? '' : ' disabled') + '>Exportar planilha para o BamboPreços (' + nAtivo + ')</button></div>'
     + '<div class="linha-b"><button class="btn2 sec" id="ajAtu">Atualizar</button></div>'
@@ -1066,13 +1111,16 @@ async function exportarAjustes(){
   const ligados = new Set(ajustes.filter(a => a.tipo === 'vinculo' && a.status !== 'descartado').map(a => codN(a.codigo)));
   for (const a of ativos) {
     if (a.tipo === 'cadastro' && ligados.has(codN(a.codigo))) continue;
-    ult.set((a.tipo === 'cadastro' ? 'c:' : a.tipo === 'vinculo' ? 'v:' : '') + (codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao)), a);
+    ult.set((a.tipo === 'cadastro' ? 'c:' : a.tipo === 'vinculo' ? 'v:' : a.tipo === 'desvinculo' ? 'r:' : '') + (codN(a.codigo) || 'd:' + (a.descOriginal || a.descricao)), a);
   }
   const hoje = new Date(), dd = String(hoje.getDate()).padStart(2, '0'), mm = String(hoje.getMonth() + 1).padStart(2, '0');
-  const ordem = { preco: 0, vinculo: 1, cadastro: 2 };
+  const ordem = { preco: 0, vinculo: 1, desvinculo: 2, cadastro: 3 };
   const linhas = [...ult.values()].sort((a, b) => (ordem[a.tipo] || 0) - (ordem[b.tipo] || 0)).map(a => a.tipo === 'cadastro' ? ({
     'Qtd': '', 'Descrição': 'SEM CADASTRO', 'Valor': '', 'Cod': codExport(a.codigo), 'Tipo': 'Sem cadastro', 'Preço anterior': '',
     'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || '', 'Cód. produto': '', 'Unidades': ''
+  }) : a.tipo === 'desvinculo' ? ({
+    'Qtd': '', 'Descrição': String(a.descOriginal || a.descricao), 'Valor': '', 'Cod': codExport(a.codigo), 'Tipo': 'Código removido', 'Preço anterior': '',
+    'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || '', 'Cód. produto': codExport(a.codigoProduto), 'Unidades': ''
   }) : a.tipo === 'vinculo' ? ({
     'Qtd': '', 'Descrição': String(a.descOriginal || a.descricao), 'Valor': '', 'Cod': codExport(a.codigo), 'Tipo': 'Código ligado', 'Preço anterior': '',
     'Quem': a.quem || '', 'Data': new Date(a.quando).toLocaleDateString('pt-BR'), 'Obs': a.obs || '', 'Cód. produto': codExport(a.codigoProduto), 'Unidades': Number(a.unidades) > 1 ? Number(a.unidades) : ''
