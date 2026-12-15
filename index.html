@@ -51,6 +51,7 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
 .mira::after{content:"";position:absolute;left:6px;right:6px;top:50%;height:2px;background:var(--rosa);box-shadow:0 0 10px var(--rosa);animation:var(--anim,pulsa 1.4s ease-in-out infinite)}
 @keyframes pulsa{50%{opacity:.25}}
 .cam.lido .mira{border-color:#7dffb0}
+.cam.conf .mira{border-color:#ffd54a}
 .ligar{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:10px;color:#fff;padding:20px;text-align:center}
 .ligar b{font:800 22px/1.1 "Baloo 2"}
 .ligar small{opacity:.75;max-width:30ch}
@@ -714,15 +715,42 @@ async function lerQuadro(){
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   return zxLer(canvas, false);
 }
+/* confirmação da leitura: a câmera às vezes lê um dígito errado.
+   Só aceita o código depois de lê-lo igual mais de uma vez em menos de 1 segundo
+   (2 vezes se está na lista de preços, 3 se não está ou se apareceu outra leitura no meio),
+   e descarta EAN/UPC com dígito verificador errado. Cada leitura leva ~0,1 s. */
+function verifOk(c){
+  if (!/^\d+$/.test(c) || [12, 13, 14].indexOf(c.length) < 0 && c.length !== 8) return true;
+  const d = c.split('').map(Number), chk = d.pop(); let s = 0;
+  d.reverse().forEach((x, i) => { s += x * (i % 2 ? 1 : 3); });
+  return (10 - s % 10) % 10 === chk;
+}
+let votos = [];
+function votar(cod, agora, conhecido){
+  votos = votos.filter(v => agora - v.t < 900);
+  const ok = verifOk(cod);
+  if (!ok && cod.length !== 8) return false;           // EAN-13/UPC com verificador errado: leitura ruim
+  votos.push({ c: cod, t: agora });
+  const iguais = votos.filter(v => v.c === cod).length, outros = votos.length - iguais;
+  let precisa = conhecido ? 2 : 3;
+  if (!ok) precisa = Math.max(precisa, 3);              // 8 dígitos que não fecha como EAN-8 (pode ser UPC-E)
+  if (outros) precisa = Math.max(precisa, outros + 2);  // houve leitura diferente no meio: exige maioria clara
+  if (iguais >= precisa) { votos = []; return true; }
+  return false;
+}
 async function loop(){
   if (!rodando) return;
   let cod = null;
   try { cod = await lerQuadro(); } catch(e) {}
   if (cod) {
+    cod = String(cod).trim();
     const agora = Date.now();
-    if (cod !== ultimo.c || agora - ultimo.t > 2500) { aoLer(cod); }
-    ultimo = { c: cod, t: agora };
-  }
+    if (votar(cod, agora, !!(base && porCodigo(cod).length))) {
+      $('#cam').classList.remove('conf');
+      if (cod !== ultimo.c || agora - ultimo.t > 2500) { aoLer(cod); }
+      ultimo = { c: cod, t: agora };
+    } else if (votos.length) $('#cam').classList.add('conf');
+  } else if (votos.length && Date.now() - votos[votos.length - 1].t > 900) { votos = []; $('#cam').classList.remove('conf'); }
   setTimeout(() => requestAnimationFrame(loop), detector ? 80 : 60);
 }
 let audio = null;
