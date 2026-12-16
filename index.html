@@ -66,7 +66,11 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
 .foto input{position:absolute;opacity:0;width:1px;height:1px}
 </style>
 <main>
-<section aria-label="Leitor de código de barras">
+<div class="modos" id="modos" hidden>
+  <div class="seg2" role="tablist"><button id="tConsulta" aria-pressed="true">🔍 Consulta</button><button id="tVendas" aria-pressed="false">🛒 Vendas</button></div>
+  <span class="leitorSt" id="leitorSt" title="Leitor de código de barras USB ou Bluetooth: é só bipar, não precisa tocar na tela">▮▯▮▮ leitor pronto</span>
+</div>
+<section aria-label="Leitor de código de barras" id="secCam">
   <div class="cam" id="cam">
     <video id="video" playsinline muted hidden></video>
     <div class="mira" id="mira" hidden></div>
@@ -78,6 +82,7 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
     <div class="camaviso" id="camAviso" hidden></div>
     <div class="camctl" id="camCtl" hidden>
       <button id="btnLuz" aria-pressed="false" aria-label="Lanterna" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2h10v4l-3 4v12h-4V10L7 6z"/></svg></button>
+      <button id="btnVirar" aria-label="Trocar câmera (frente/trás)" title="Trocar câmera (frente/trás)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
       <button id="btnParar" aria-label="Parar câmera"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
     </div>
   </div>
@@ -152,6 +157,12 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
   <ul class="lista" id="hist"></ul>
   <div class="vazio" id="histVazio">Nenhuma consulta ainda.</div>
 </section>
+<section id="vendas" hidden aria-label="Venda">
+  <div class="vTot" id="vTot"><div class="vTl">Total da venda</div><div class="vTv"><span class="rs">R$</span><span class="num" id="vTotV">0,00</span></div><div class="vTi" id="vTotI">nenhum item</div></div>
+  <div class="vMult" id="vMult"><div class="vTl">Quantidade da próxima leitura</div><div class="mults" id="mults"></div></div>
+  <div class="vAcoes" id="vAcoes"><button class="btn2 sec" id="vAvulso">＋ Valor avulso</button><button class="btn2 sec" id="vDesf">↶ Desfazer</button><button class="btn2" id="vNova">✓ Nova venda</button></div>
+  <div class="vLista" id="vLista"><div class="vAviso" id="vAviso" hidden></div><ul id="vItens"></ul><div class="vazio vVazio" id="vVazio">Bipe os produtos com o leitor ou a câmera. Para levar vários iguais, toque no número (×2, ×3…) antes de bipar.</div></div>
+</section>
 </main>
 
 <style>
@@ -215,6 +226,90 @@ textarea.cp{width:100%;min-height:150px;border-radius:12px;border:1px solid var(
 </div>
 <input type="file" id="impInp" accept=".xlsx,.xls,.json,.csv" hidden>
 <div class="toast" id="toast" hidden></div>
+<div class="dlgveu" id="dlg" hidden><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlgTit"><h3 id="dlgTit"></h3><div id="dlgMsg"></div><div class="dlgB" id="dlgB"></div></div></div>
+<style>
+/* ---------- modo tablet e modo vendas ---------- */
+.modos{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.seg2{display:flex;gap:4px;background:var(--card);border:1px solid var(--lin);border-radius:14px;padding:4px;flex:1;max-width:520px}
+.seg2 button{flex:1;min-height:50px;border-radius:10px;font-weight:800;font-size:17px}
+.seg2 button[aria-pressed=true]{background:var(--roxo2);color:#fff}
+.leitorSt{font-size:13px;font-weight:700;color:var(--mut);background:var(--card);border:1px solid var(--lin);border-radius:999px;padding:6px 12px;white-space:nowrap;transition:background .2s}
+.leitorSt.bipou{background:#7dffb0;color:#0b3d22}
+:root.tablet .topo{max-width:1500px}
+:root.tablet main{max-width:1500px}
+:root.tablet .preco .v{font-size:clamp(64px,9vw,128px)}
+:root.tablet .cartao h2{font-size:24px}
+:root.tablet .cam{max-height:32vh}
+body.vendas .cam{max-height:24vh}
+:root.tablet #res:empty::before{content:"Bipe um produto para ver o preço aqui";display:grid;place-items:center;min-height:260px;border:2px dashed var(--lin);border-radius:20px;color:var(--mut);font:800 22px "Baloo 2";text-align:center;padding:20px}
+main{display:flex;flex-direction:column}
+main > *{flex:none}
+.modos{order:-1}
+body.vendas #res, body.vendas .hist, body.vendas #ligando{display:none!important}
+body.vendas .vTot{order:1}body.vendas .vMult{order:2}body.vendas #secCam{order:3}body.vendas .busca{order:4}body.vendas #resBusca{order:5}body.vendas .vLista{order:6}body.vendas .vAcoes{order:7}
+#vendas{display:contents}
+.vTot{background:var(--roxo);color:#fff;border-radius:18px;padding:12px 18px;margin-bottom:10px}
+.vTl{font-size:13px;font-weight:700;opacity:.8}
+.vMult .vTl{color:var(--mut);opacity:1;margin:0 2px 6px}
+.vTv{display:flex;align-items:baseline;gap:8px}.vTv .rs{font:700 26px "Baloo 2";opacity:.75}
+.vTv .num{font:800 clamp(52px,9vw,96px)/1 "Baloo 2";letter-spacing:-1px}
+.vTi{font-weight:700;opacity:.85}
+.vMult{margin-bottom:10px}
+.mults{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.mults button{min-height:52px;border-radius:12px;background:var(--card);border:2px solid var(--lin);font:800 20px "Baloo 2"}
+.mults button[aria-pressed=true]{background:var(--ama);border-color:var(--ama);color:#2a0f40}
+.mults button:active{transform:scale(.96)}
+.vAcoes{display:flex;gap:8px;margin:10px 0}.vAcoes .btn2{min-height:52px;font-size:16px}
+.vLista{background:var(--card);border:1px solid var(--lin);border-radius:16px;overflow:hidden;margin-top:8px}
+#vItens{list-style:none;margin:0;padding:0}
+.vi + .vi{border-top:1px solid var(--lin)}
+.vi.novo{animation:flashv 1s ease-out}
+@keyframes flashv{from{background:#7dffb066}}
+.vlinha{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:12px 14px;min-height:64px}
+.vq{font:800 22px "Baloo 2";color:var(--roxo2);min-width:52px;text-align:center;border:2px solid var(--roxo2);border-radius:10px;padding:2px 6px}
+.vd{flex:1;font-weight:800;font-size:15.5px;line-height:1.3}.vd small{display:block;color:var(--mut);font-weight:600;font-size:13px}
+.vt{font:800 24px "Baloo 2";white-space:nowrap}
+.vt.sem{color:var(--erro);font-size:15px}
+.vi.aberto{background:light-dark(#faf6ff,#2a1b3d)}
+.vctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 14px 12px}
+.vctl button{min-height:46px;min-width:46px;border-radius:10px;background:var(--card);border:2px solid var(--lin);font:800 17px Nunito;padding:0 10px}
+.vctl .qn{font:800 24px "Baloo 2";min-width:44px;text-align:center}
+.vctl .tirar{border-color:var(--erro);color:var(--erro);margin-inline-start:auto}
+.vAviso{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:light-dark(#ffe1ea,#4a1428);padding:10px 14px;font-weight:700}
+.vAviso span{flex:1}.vAviso .btn2{flex:none;min-height:42px}
+.vVazio{padding:18px}
+.dlgveu{position:fixed;inset:0;background:#0009;z-index:40;display:grid;place-items:center;padding:16px}
+.dlg{background:var(--card);border-radius:20px;padding:18px;width:min(520px,100%);animation:entra .15s ease-out;box-shadow:0 20px 60px #0006}
+.dlg h3{margin:0 0 6px;font:800 22px "Baloo 2"}
+.dlg .dd{font-size:17px;font-weight:800}.dlg .dica{margin:6px 0 0}
+.dlgB{display:grid;gap:8px;margin-top:14px}
+.dlgB .btn2{min-height:56px;font-size:17px}
+.dlgB .perigo{background:var(--erro)}
+/* tablet deitado: duas colunas */
+@media (orientation:landscape) and (min-width:700px){
+  :root.tablet main{display:grid;grid-template-columns:minmax(340px,5fr) 7fr;grid-template-rows:auto auto auto auto auto auto 1fr;column-gap:20px;align-items:start}
+  :root.tablet main > *{grid-column:1}
+  :root.tablet .modos{grid-row:1;grid-column:1 / -1}
+  :root.tablet #secCam{grid-row:2}
+  :root.tablet #ligando{grid-row:3}
+  :root.tablet .busca{grid-row:4}
+  :root.tablet #resBusca{grid-row:5}
+  :root.tablet .hist{grid-row:6}
+  :root.tablet #res{grid-column:2;grid-row:2 / -1;position:sticky;top:10px;margin-top:0}
+  :root.tablet .cam{max-height:40vh}
+  :root.tablet body.vendas main{grid-template-columns:7fr minmax(340px,5fr);grid-template-rows:auto auto auto auto auto auto auto 1fr}
+  :root.tablet body.vendas main > *{grid-column:2}
+  :root.tablet body.vendas .modos{grid-column:1 / -1}
+  :root.tablet body.vendas .vLista{grid-column:1;grid-row:2 / -1;margin-top:0}
+  :root.tablet body.vendas .vTot{grid-row:2}
+  :root.tablet body.vendas .vMult{grid-row:3}
+  :root.tablet body.vendas .vAcoes{grid-row:4;margin-top:0}
+  :root.tablet body.vendas #secCam{grid-row:5}
+  :root.tablet body.vendas .busca{grid-row:6}
+  :root.tablet body.vendas #resBusca{grid-row:7}
+  :root.tablet body.vendas .cam{max-height:28vh}
+}
+</style>
 
 <script>
 {
@@ -226,7 +321,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.5';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.6';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -662,7 +757,7 @@ function consultarCodigo(cod){
 /* busca digitada */
 let tBusca = 0;
 $('#q').addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(rodarBusca, 140); $('#limpar').hidden = !$('#q').value; });
-$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tBusca); const v = $('#q').value.trim(); if (/^\d{4,14}$/.test(v)) { consultarCodigo(v); $('#q').blur(); } else { rodarBusca(); $('#q').blur(); } } });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tBusca); const v = $('#q').value.trim(); if (/^\d{4,14}$/.test(v)) { if (tela === 'vendas') { vendaLer(v); $('#q').value = ''; $('#limpar').hidden = true; $('#resBusca').hidden = true; } else consultarCodigo(v); $('#q').blur(); } else { rodarBusca(); $('#q').blur(); } } });
 $('#limpar').onclick = () => { $('#q').value = ''; $('#limpar').hidden = true; $('#resBusca').hidden = true; $('#q').focus(); };
 function rodarBusca(){
   const v = $('#q').value.trim(); const box = $('#resBusca');
@@ -673,7 +768,9 @@ function rodarBusca(){
   box.hidden = false;
   box.innerHTML = r.length ? '<ul class="lista">' + r.map(itemLista).join('') + '</ul>' + (r.length >= 60 ? '<div class="aviso-l">Mostrando os 60 primeiros. Digite mais palavras para filtrar.</div>' : '') : '<div class="aviso-l">Nada encontrado para “' + esc(v) + '”.</div>';
 }
-$('#resBusca').onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = ultimos[+b.dataset.i]; $('#resBusca').hidden = true; mostrar([p]); };
+$('#resBusca').onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = ultimos[+b.dataset.i]; $('#resBusca').hidden = true;
+  if (tela === 'vendas') { $('#q').value = ''; $('#limpar').hidden = true; bip(true); vendaAdd(p, (p.c && p.c[0]) || ''); return; }
+  mostrar([p]); };
 
 /* ---------- câmera ---------- */
 const video = $('#video');
@@ -764,6 +861,7 @@ function bip(ok){
   } catch(e) {}
 }
 function aoLer(cod){
+  if (tela === 'vendas') { $('#cam').classList.add('lido'); setTimeout(() => $('#cam').classList.remove('lido'), 400); vendaLer(cod); return; }
   const ok = base && porCodigo(cod).length > 0;
   bip(ok);
   $('#cam').classList.add('lido'); setTimeout(() => $('#cam').classList.remove('lido'), 400);
@@ -775,7 +873,7 @@ async function ligarCam(){
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
     const decP = prepararDecodificador();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: LS.get('camFrente', false) ? 'user' : 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     video.srcObject = stream; video.hidden = false; $('#mira').hidden = false; $('#ligar').hidden = true; $('#camCtl').hidden = false;
     await video.play();
     const tr = stream.getVideoTracks()[0];
@@ -845,6 +943,8 @@ function menu(){
     + '<button class="op" id="mAj"><span class="ic">✎</span><span>Ajustes das atendentes (' + ajustes.filter(a => a.status === 'ativo').length + ' para exportar)<small>Preços corrigidos, códigos para cadastro e códigos ligados · exportar para o BamboPreços</small></span></button>'
     + '<button class="op" id="mQuem"><span class="ic">☺</span><span>Quem está usando: ' + esc(LS.get('quem', '') || '—') + '<small>Nome que vai junto com os ajustes</small></span></button>'
     + '<button class="op" id="mNao"><span class="ic">?</span><span>Não encontrados (' + naoEnc.length + ')<small>Códigos lidos que não estão na lista</small></span></button>'
+    + '<button class="op" id="mTab" role="switch" aria-checked="' + tablet + '"><span class="ic">▭</span><span>Modo tablet<small>Tela larga, deitada em duas colunas, tela sempre acesa e leitor USB/Bluetooth sempre ouvindo</small></span><span class="sw"></span></button>'
+    + '<button class="op" id="mVen"><span class="ic">🛒</span><span>Modo vendas<small>Bipa os produtos e soma o total · ×2, ×3… para vários iguais · bipar de novo retira</small></span></button>'
     + '<button class="op" id="mGer" role="switch" aria-checked="' + gerente + '"><span class="ic">$</span><span>Modo gerente<small>' + (temG ? 'Mostra custo, markup, fornecedor e alertas' : 'Só funciona com a planilha importada neste aparelho') + '</small></span><span class="sw"></span></button>'
     + (base ? '<button class="op" id="mExp"><span class="ic">↓</span><span>Gerar lista de preços para o site<small>consulta-precos.json, sem custos · não é para o BamboPreços</small></span></button>' : '')
     + (base ? '<button class="op" id="mDel"><span class="ic">×</span><span>Apagar a lista deste aparelho</span></button>' : ''));
@@ -852,6 +952,8 @@ function menu(){
   $('#mNao').onclick = listaNao;
   $('#mAj').onclick = telaAjustes;
   $('#mQuem').onclick = () => escolherQuem(() => menu());
+  $('#mTab').onclick = e => { tablet = !tablet; LS.set('tablet', tablet); e.currentTarget.setAttribute('aria-checked', tablet); aplicarModo(); };
+  $('#mVen').onclick = () => { fecharFolha(); irTela('vendas'); };
   $('#mGer').onclick = e => { gerente = !gerente; LS.set('gerente', gerente); e.currentTarget.setAttribute('aria-checked', gerente); };
   if (base) {
     $('#mExp').onclick = exportar;
@@ -1177,6 +1279,186 @@ async function exportarAjustes(){
 
 let tT = 0;
 function toast(m, ms = 2200){ const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
+
+/* ---------- modo tablet, leitor USB/Bluetooth e modo vendas ---------- */
+let tablet = LS.get('tablet', false);
+let tela = LS.get('tela', 'consulta');
+let wake = null;
+async function manterAcesa(){ if (!tablet || document.hidden || wake) return; try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch(e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) manterAcesa(); });
+function aplicarModo(){
+  document.documentElement.classList.toggle('tablet', tablet);
+  $('#modos').hidden = !(tablet || tela === 'vendas');
+  $('#leitorSt').hidden = !tablet;
+  document.body.classList.toggle('vendas', tela === 'vendas');
+  $('#vendas').hidden = tela !== 'vendas';
+  $('#tConsulta').setAttribute('aria-pressed', tela === 'consulta'); $('#tVendas').setAttribute('aria-pressed', tela === 'vendas');
+  $('#q').placeholder = tela === 'vendas' ? 'Bipar, digitar o código ou o nome para lançar' : 'Código ou nome do produto';
+  if (tablet) manterAcesa(); else if (wake) { try { wake.release(); } catch(e) {} wake = null; }
+  if (tela === 'vendas') pintarVenda();
+}
+function irTela(t){ if (t === 'vendas' && ligando) pararLigacao(); tela = t; LS.set('tela', t); $('#resBusca').hidden = true; aplicarModo(); window.scrollTo(0, 0); }
+$('#tConsulta').onclick = () => irTela('consulta');
+$('#tVendas').onclick = () => irTela('vendas');
+$('#btnVirar').onclick = async () => { LS.set('camFrente', !LS.get('camFrente', false)); if (stream) { pararCam(); await ligarCam(); } toast(LS.get('camFrente', false) ? 'Câmera da frente' : 'Câmera de trás', 1200); };
+
+/* leitor de código de barras (USB ou Bluetooth, modo teclado): digita muito rápido e termina com Enter.
+   Funciona sem tocar em nada; a leitura continua depois de cada pesquisa. */
+let lBuf = '', lT = 0;
+document.addEventListener('keydown', e => {
+  const t = e.target, campo = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  if (campo || !$('#veu').hidden) { lBuf = ''; return; }
+  const agora = Date.now();
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    if (lBuf.length >= 4 && agora - lT < 300) { e.preventDefault(); const cod = lBuf; lBuf = ''; leitor(cod); }
+    else lBuf = '';
+    return;
+  }
+  if (e.key && e.key.length === 1 && /[0-9A-Za-z\-]/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (agora - lT > 120) lBuf = '';
+    lBuf += e.key; lT = agora;
+  }
+}, true);
+function leitor(cod){
+  cod = String(cod).trim();
+  const st = $('#leitorSt'); st.classList.add('bipou'); setTimeout(() => st.classList.remove('bipou'), 500);
+  if (tela === 'vendas') { vendaLer(cod); return; }
+  if (!base) { toast('Carregue a lista de preços primeiro.'); return; }
+  const ok = porCodigo(cod).length > 0; bip(ok);
+  $('#q').value = ''; $('#limpar').hidden = true;
+  if (ligando) { mostrar(porCodigo(cod), cod); return; }
+  consultarCodigo(cod);
+}
+
+/* caixa de confirmação no meio da tela */
+let dlgAtual = null;
+function dialogo(tit, html, botoes, cod){
+  if (dlgAtual) dlgAtual.fim(null);
+  return new Promise(res => {
+    $('#dlgTit').textContent = tit; $('#dlgMsg').innerHTML = html;
+    $('#dlgB').innerHTML = botoes.map(b => '<button class="btn2 ' + (b.c || '') + '" data-k="' + b.k + '">' + esc(b.t) + '</button>').join('');
+    $('#dlg').hidden = false;
+    const fim = (k) => { if (dlgAtual !== d) return; dlgAtual = null; $('#dlg').hidden = true; res(k); };
+    const d = { fim, cod }; dlgAtual = d;
+    $('#dlgB').onclick = e => { const b = e.target.closest('[data-k]'); if (b) fim(b.dataset.k === 'x' ? null : b.dataset.k); };
+    setTimeout(() => { const f = $('#dlgB button'); f && f.focus(); }, 30);
+  });
+}
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg' && dlgAtual) dlgAtual.fim(null); });
+
+/* venda */
+let venda = LS.get('venda', null) || { itens: [] };
+let vMult = 1, vAberto = null, vNovo = null, vDesf = [];
+const MULTS = [1, 2, 3, 4, 5, 6, 10, 12, 24];
+const vSalvar = () => LS.set('venda', venda);
+const vGuardar = () => { vDesf.push(JSON.stringify(venda.itens)); vDesf = vDesf.slice(-40); };
+const vId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function itemDe(p, cod){
+  const kl = codN(cod);
+  const ehCx = !!kl && ((p.cc && codN(p.cc) === kl) || (p.cx || []).some(c => codN(c) === kl));
+  const chave = ((p.c && p.c[0]) || '') + '|' + p.d;
+  if (ehCx && p.pc) return { k: chave + '|cx', d: p.d, cod: String(cod), un: p.pc, qPor: 1, rot: 'caixa fechada' + (p.m > 1 ? ' (' + p.m + ' un.)' : '') };
+  if (ehCx && p.m > 1) return { k: chave, d: p.d, cod: String(cod), un: p.p, qPor: p.m, rot: '' };
+  return { k: chave, d: p.d, cod: String(cod || (p.c && p.c[0]) || ''), un: p.p, qPor: 1, rot: '' };
+}
+function vendaLer(cod){
+  if (dlgAtual && dlgAtual.cod) { if (codN(dlgAtual.cod) === codN(cod)) { bip(true); dlgAtual.fim('tirar1'); return; } dlgAtual.fim(null); }
+  if (!base) { toast('Carregue a lista de preços primeiro.'); return; }
+  const prods = porCodigo(cod);
+  if (!prods.length) { bip(false); vendaNaoAchou(cod); return; }
+  bip(true); vendaAdd(prods[0], cod);
+}
+function vendaAdd(p, cod){
+  const it = itemDe(p, cod); const ex = venda.itens.find(x => x.k === it.k);
+  if (ex && vMult === 1) { perguntarRetirar(ex, cod); return; }
+  vGuardar();
+  const q = vMult * it.qPor;
+  if (ex) { ex.q += q; venda.itens = [ex, ...venda.itens.filter(x => x !== ex)]; vNovo = ex.id; }
+  else { const n = { id: vId(), ...it, q }; venda.itens.unshift(n); vNovo = n.id; }
+  if (it.qPor > 1) toast('Código da caixa: lançadas ' + q + ' unidades', 2500);
+  vMult = 1; vSalvar(); pintarVenda();
+}
+async function perguntarRetirar(ex, cod){
+  const tot = ex.un != null ? ' · R$ ' + brl(ex.un * ex.q) : '';
+  const k = await dialogo('Esse produto já está na venda', '<div class="dd">' + esc(ex.d) + '</div><div>' + ex.q + ' un.' + tot + '</div><p class="dica"><b>Bipe de novo para retirar 1.</b> Para levar mais, toque em “Somar mais 1” (ou escolha ×2, ×3… antes de bipar).</p>',
+    (ex.q > 1 ? [{ k: 'tirar1', t: '− Retirar 1 (fica ' + (ex.q - 1) + ')', c: 'perigo' }, { k: 'tirarTudo', t: 'Retirar todos (' + ex.q + ')', c: 'perigo' }] : [{ k: 'tirar1', t: 'Retirar da venda', c: 'perigo' }])
+      .concat([{ k: 'somar', t: '+ Somar mais 1 (fica ' + (ex.q + 1) + ')' }, { k: 'x', t: 'Cancelar', c: 'sec' }]), cod);
+  if (!k || !venda.itens.includes(ex)) return;
+  vGuardar();
+  if (k === 'somar') { ex.q += 1; vNovo = ex.id; }
+  else if (k === 'tirar1' && ex.q > 1) ex.q -= 1;
+  else { venda.itens = venda.itens.filter(x => x !== ex); toast('Retirado: ' + ex.d, 1800); }
+  vSalvar(); pintarVenda();
+}
+let vNaoCod = null;
+function vendaNaoAchou(cod){
+  vNaoCod = String(cod); const ja = jaEnviado(cod);
+  const a = $('#vAviso'); a.hidden = false;
+  a.innerHTML = '<span>Código ' + esc(cod) + ' sem cadastro</span><button class="btn2" id="vnValor">Lançar valor</button>' + (ja ? '' : '<button class="btn2 sec" id="vnCad">Enviar para cadastro</button>') + '<button class="btn2 sec" id="vnX">×</button>';
+  $('#vnValor').onclick = () => lancarAvulso('Sem cadastro · ' + cod);
+  if (!ja) $('#vnCad').onclick = () => { enviarCadastro(cod); a.hidden = true; };
+  $('#vnX').onclick = () => { a.hidden = true; };
+  const k = codN(cod);
+  if (k && !ja && !naoEnc.some(n => codN(n.c) === k)) { naoEnc.unshift({ c: String(cod), t: Date.now() }); naoEnc = naoEnc.slice(0, 300); LS.set('naoEnc', naoEnc); }
+}
+async function lancarAvulso(desc){
+  const v = await pedirTexto('Valor (R$)', 'Valor de cada unidade' + (vMult > 1 ? ' · vão ' + vMult + ' unidades' : '') + '.', 'text');
+  const un = lerPreco(v); if (un == null) { if (v != null) toast('Valor inválido.'); return; }
+  vGuardar(); const n = { id: vId(), k: 'av:' + vId(), d: desc || 'Item avulso', cod: '', un, q: vMult, rot: 'valor lançado à mão' };
+  venda.itens.unshift(n); vNovo = n.id; vMult = 1; $('#vAviso').hidden = true; vSalvar(); pintarVenda();
+}
+function pintarVenda(){
+  if (tela !== 'vendas') return;
+  $('#mults').innerHTML = MULTS.map(m => '<button data-m="' + m + '" aria-pressed="' + (vMult === m) + '">×' + m + '</button>').join('') + '<button data-m="outro" aria-pressed="' + (!MULTS.includes(vMult)) + '">' + (MULTS.includes(vMult) ? 'outro' : '×' + vMult) + '</button>';
+  const its = venda.itens; let tot = 0, un = 0, sem = 0;
+  its.forEach(x => { un += x.q; if (x.un == null) sem++; else tot += x.un * x.q; });
+  $('#vTotV').textContent = brl(Math.round(tot * 100) / 100);
+  $('#vTotI').textContent = its.length ? its.length + ' produto' + (its.length > 1 ? 's' : '') + ' · ' + un + ' unidade' + (un > 1 ? 's' : '') + (sem ? ' · ' + sem + ' sem preço' : '') : 'nenhum item';
+  $('#vVazio').hidden = its.length > 0;
+  $('#vDesf').disabled = !vDesf.length;
+  $('#vItens').innerHTML = its.map(x => {
+    const ab = vAberto === x.id;
+    return '<li class="vi' + (ab ? ' aberto' : '') + (vNovo === x.id ? ' novo' : '') + '" data-id="' + x.id + '"><button class="vlinha"><span class="vq">' + x.q + '×</span><span class="vd">' + esc(x.d)
+      + '<small>' + (x.un != null ? 'R$ ' + esc(brl(x.un)) + ' cada' : 'sem preço · toque para lançar o valor') + (x.rot ? ' · ' + esc(x.rot) : '') + (x.cod ? ' · ' + esc(x.cod) : '') + '</small></span>'
+      + (x.un != null ? '<span class="vt num">' + esc(brl(x.un * x.q)) + '</span>' : '<span class="vt sem">sem preço</span>') + '</button>'
+      + (ab ? '<div class="vctl"><button data-a="menos">−</button><span class="qn">' + x.q + '</span><button data-a="mais">+</button>'
+        + [2, 3, 4, 5, 6, 10, 12, 24].map(n => '<button data-q="' + n + '">' + n + '</button>').join('') + '<button data-a="outra">outra</button><button data-a="valor">R$ valor</button><button data-a="tirar" class="tirar">🗑 Retirar</button></div>' : '')
+      + '</li>';
+  }).join('');
+  vNovo = null;
+}
+$('#mults').onclick = async e => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  if (b.dataset.m === 'outro') { const v = await pedirTexto('Quantidade', 'Quantas unidades vão na próxima leitura?', 'tel'); const n = parseInt(v, 10); if (n > 0 && n < 10000) vMult = n; }
+  else vMult = +b.dataset.m === vMult ? 1 : +b.dataset.m;
+  pintarVenda(); b.blur && b.blur();
+};
+$('#vItens').onclick = async e => {
+  const li = e.target.closest('.vi'); if (!li) return; const x = venda.itens.find(y => y.id === li.dataset.id); if (!x) return;
+  if (e.target.closest('.vlinha')) { if (x.un == null && vAberto !== x.id) { vAberto = x.id; pintarVenda(); return mudarValor(x); } vAberto = vAberto === x.id ? null : x.id; pintarVenda(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.q) { vGuardar(); x.q = +b.dataset.q; }
+  else if (b.dataset.a === 'mais') { vGuardar(); x.q += 1; }
+  else if (b.dataset.a === 'menos') { if (x.q <= 1) return; vGuardar(); x.q -= 1; }
+  else if (b.dataset.a === 'outra') { const v = await pedirTexto('Quantidade', x.d, 'tel'); const n = parseInt(v, 10); if (!(n > 0 && n < 10000)) return; vGuardar(); x.q = n; }
+  else if (b.dataset.a === 'valor') return mudarValor(x);
+  else if (b.dataset.a === 'tirar') { vGuardar(); venda.itens = venda.itens.filter(y => y !== x); vAberto = null; toast('Retirado: ' + x.d, 1800); }
+  vSalvar(); pintarVenda();
+};
+async function mudarValor(x){
+  const v = await pedirTexto('Valor (R$)', 'Valor de cada unidade só nesta venda: ' + x.d + '. Para corrigir o preço da loja, use “Preço ou código errado? Corrigir” na consulta.', 'text');
+  const un = lerPreco(v); if (un == null) { if (v != null) toast('Valor inválido.'); return; }
+  vGuardar(); x.un = un; x.rot = 'valor mudado nesta venda'; vSalvar(); pintarVenda();
+}
+$('#vDesf').onclick = () => { const s = vDesf.pop(); if (s == null) return; venda.itens = JSON.parse(s); vSalvar(); pintarVenda(); toast('Desfeito', 1200); };
+$('#vAvulso').onclick = () => lancarAvulso('Item avulso');
+$('#vNova').onclick = async () => {
+  if (!venda.itens.length) return;
+  const k = await dialogo('Começar uma nova venda?', '<div>Total desta venda: <b>R$ ' + esc($('#vTotV').textContent) + '</b> · ' + esc($('#vTotI').textContent) + '</div><p class="dica">A lista é zerada. Se precisar, “Desfazer” traz ela de volta.</p>', [{ k: 'ok', t: '✓ Sim, nova venda' }, { k: 'x', t: 'Continuar nesta', c: 'sec' }]);
+  if (k !== 'ok') return;
+  vGuardar(); venda = { itens: [] }; vMult = 1; vAberto = null; $('#vAviso').hidden = true; vSalvar(); pintarVenda();
+};
+aplicarModo();
 
 pintarHist();
 iniciarBase().then(() => sincronizar());
