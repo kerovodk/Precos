@@ -68,6 +68,7 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
 <main>
 <div class="modos" id="modos" hidden>
   <div class="seg2" role="tablist"><button id="tConsulta" aria-pressed="true">🔍 Consulta</button><button id="tVendas" aria-pressed="false">🛒 Vendas</button></div>
+  <button class="camT" id="tCam" aria-pressed="false" title="Mostrar a câmera para ler o código (sem leitor USB/Bluetooth)">📷</button>
   <span class="leitorSt" id="leitorSt" title="Leitor de código de barras USB ou Bluetooth: é só bipar, não precisa tocar na tela">▮▯▮▮ leitor pronto</span>
 </div>
 <section aria-label="Leitor de código de barras" id="secCam">
@@ -160,8 +161,8 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bo
 <section id="vendas" hidden aria-label="Venda">
   <div class="vTot" id="vTot"><div class="vTl">Total da venda</div><div class="vTv"><span class="rs">R$</span><span class="num" id="vTotV">0,00</span></div><div class="vTi" id="vTotI">nenhum item</div></div>
   <div class="vMult" id="vMult"><div class="vTl">Quantidade da próxima leitura</div><div class="mults" id="mults"></div></div>
-  <div class="vAcoes" id="vAcoes"><button class="btn2 sec" id="vAvulso">＋ Valor avulso</button><button class="btn2 sec" id="vDesf">↶ Desfazer</button><button class="btn2" id="vNova">✓ Nova venda</button></div>
-  <div class="vLista" id="vLista"><div class="vAviso" id="vAviso" hidden></div><ul id="vItens"></ul><div class="vazio vVazio" id="vVazio">Bipe os produtos com o leitor ou a câmera. Para levar vários iguais, toque no número (×2, ×3…) antes de bipar.</div></div>
+  <div class="vAcoes" id="vAcoes"><button class="btn2 remover" id="vRemover">− Remover produto</button><button class="btn2 sec" id="vAvulso">＋ Valor avulso</button><button class="btn2 sec" id="vDesf">↶ Desfazer</button><button class="btn2" id="vNova">✓ Nova venda</button></div>
+  <div class="vLista" id="vLista"><div class="vAviso" id="vAviso" hidden></div><ul id="vItens"></ul><div class="vazio vVazio" id="vVazio">Bipe os produtos. Bipar de novo o mesmo produto soma mais 1; para vários de uma vez, toque no número (×2, ×3…) antes de bipar. Para tirar, use “− Remover produto”.</div></div>
 </section>
 </main>
 
@@ -235,6 +236,24 @@ textarea.cp{width:100%;min-height:150px;border-radius:12px;border:1px solid var(
 .seg2 button[aria-pressed=true]{background:var(--roxo2);color:#fff}
 .leitorSt{font-size:13px;font-weight:700;color:var(--mut);background:var(--card);border:1px solid var(--lin);border-radius:999px;padding:6px 12px;white-space:nowrap;transition:background .2s}
 .leitorSt.bipou{background:#7dffb0;color:#0b3d22}
+.camT{width:50px;height:50px;border-radius:12px;background:var(--card);border:1px solid var(--lin);font-size:22px;display:none}
+.camT[aria-pressed=true]{background:var(--ama);border-color:var(--ama)}
+:root.tablet .camT{display:grid;place-items:center}
+:root.tablet:not(.camOn) #secCam{display:none!important}
+:root.tablet .mults button{min-height:64px;font-size:24px}
+:root.tablet .vAcoes .btn2{min-height:60px;font-size:17px}
+:root.tablet .vlinha{min-height:72px}:root.tablet .vd{font-size:17px}
+.vAcoes{flex-wrap:wrap}
+.btn2.remover{flex-basis:100%;background:#d6336c;color:#fff;min-height:60px;font-size:19px;box-shadow:0 4px 14px #d6336c55}
+.btn2.remover.armado{background:#ff2d6a;outline:4px solid var(--ama);animation:piscaR 1s ease-in-out infinite}
+@keyframes piscaR{50%{background:#a3123f}}
+body.removendo .vLista{border:3px solid #d6336c}
+.rmBox{display:flex;align-items:center;justify-content:center;gap:14px;margin:12px 0 4px}
+.rmBox button{width:64px;height:64px;border-radius:16px;background:var(--lin);font:800 30px "Baloo 2"}
+.rmN{font:800 64px/1 "Baloo 2";color:#d6336c;min-width:110px;text-align:center}
+.rmFica{text-align:center;color:var(--mut);font-weight:700}
+.tecl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.tecl button{min-height:54px;border-radius:12px;background:var(--lin);font:800 22px "Baloo 2"}
 :root.tablet .topo{max-width:1500px}
 :root.tablet main{max-width:1500px}
 :root.tablet .preco .v{font-size:clamp(64px,9vw,128px)}
@@ -279,7 +298,7 @@ body.vendas .vTot{order:1}body.vendas .vMult{order:2}body.vendas #secCam{order:3
 .vAviso span{flex:1}.vAviso .btn2{flex:none;min-height:42px}
 .vVazio{padding:18px}
 .dlgveu{position:fixed;inset:0;background:#0009;z-index:40;display:grid;place-items:center;padding:16px}
-.dlg{background:var(--card);border-radius:20px;padding:18px;width:min(520px,100%);animation:entra .15s ease-out;box-shadow:0 20px 60px #0006}
+.dlg{background:var(--card);border-radius:20px;padding:18px;width:min(520px,100%);max-height:94vh;overflow:auto;animation:entra .15s ease-out;box-shadow:0 20px 60px #0006}
 .dlg h3{margin:0 0 6px;font:800 22px "Baloo 2"}
 .dlg .dd{font-size:17px;font-weight:800}.dlg .dica{margin:6px 0 0}
 .dlgB{display:grid;gap:8px;margin-top:14px}
@@ -321,7 +340,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.6';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.7';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -1288,6 +1307,9 @@ async function manterAcesa(){ if (!tablet || document.hidden || wake) return; tr
 document.addEventListener('visibilitychange', () => { if (!document.hidden) manterAcesa(); });
 function aplicarModo(){
   document.documentElement.classList.toggle('tablet', tablet);
+  document.documentElement.classList.toggle('camOn', !!LS.get('camOn', false));
+  $('#tCam').setAttribute('aria-pressed', !!LS.get('camOn', false));
+  if (tablet && !LS.get('camOn', false) && stream) pararCam();
   $('#modos').hidden = !(tablet || tela === 'vendas');
   $('#leitorSt').hidden = !tablet;
   document.body.classList.toggle('vendas', tela === 'vendas');
@@ -1297,8 +1319,9 @@ function aplicarModo(){
   if (tablet) manterAcesa(); else if (wake) { try { wake.release(); } catch(e) {} wake = null; }
   if (tela === 'vendas') pintarVenda();
 }
-function irTela(t){ if (t === 'vendas' && ligando) pararLigacao(); tela = t; LS.set('tela', t); $('#resBusca').hidden = true; aplicarModo(); window.scrollTo(0, 0); }
+function irTela(t){ if (t === 'vendas' && ligando) pararLigacao(); vRem = false; document.body.classList.remove('removendo'); tela = t; LS.set('tela', t); $('#resBusca').hidden = true; aplicarModo(); window.scrollTo(0, 0); }
 $('#tConsulta').onclick = () => irTela('consulta');
+$('#tCam').onclick = () => { const on = !LS.get('camOn', false); LS.set('camOn', on); aplicarModo(); if (on) ligarCam(); };
 $('#tVendas').onclick = () => irTela('vendas');
 $('#btnVirar').onclick = async () => { LS.set('camFrente', !LS.get('camFrente', false)); if (stream) { pararCam(); await ligarCam(); } toast(LS.get('camFrente', false) ? 'Câmera da frente' : 'Câmera de trás', 1200); };
 
@@ -1345,6 +1368,7 @@ function dialogo(tit, html, botoes, cod){
   });
 }
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg' && dlgAtual) dlgAtual.fim(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (dlgAtual) dlgAtual.fim(null); else if (vRem) armarRemover(false); } });
 
 /* venda */
 let venda = LS.get('venda', null) || { itens: [] };
@@ -1362,15 +1386,20 @@ function itemDe(p, cod){
   return { k: chave, d: p.d, cod: String(cod || (p.c && p.c[0]) || ''), un: p.p, qPor: 1, rot: '' };
 }
 function vendaLer(cod){
-  if (dlgAtual && dlgAtual.cod) { if (codN(dlgAtual.cod) === codN(cod)) { bip(true); dlgAtual.fim('tirar1'); return; } dlgAtual.fim(null); }
+  if (dlgAtual && dlgAtual.rem) { remBipou(cod); return; }
+  if (dlgAtual) dlgAtual.fim(null);
   if (!base) { toast('Carregue a lista de preços primeiro.'); return; }
   const prods = porCodigo(cod);
+  if (vRem) {
+    const it = prods.length ? itemDe(prods[0], cod) : null; const ex = it && venda.itens.find(x => x.k === it.k);
+    if (!ex) { bip(false); toast(prods.length ? 'Esse produto não está na venda' : 'Código ' + cod + ' não está na venda', 2500); return; }
+    bip(true); abrirRemocao(ex, it.qPor); return;
+  }
   if (!prods.length) { bip(false); vendaNaoAchou(cod); return; }
   bip(true); vendaAdd(prods[0], cod);
 }
-function vendaAdd(p, cod){
+function vendaAdd(p, cod){   // produto repetido soma
   const it = itemDe(p, cod); const ex = venda.itens.find(x => x.k === it.k);
-  if (ex && vMult === 1) { perguntarRetirar(ex, cod); return; }
   vGuardar();
   const q = vMult * it.qPor;
   if (ex) { ex.q += q; venda.itens = [ex, ...venda.itens.filter(x => x !== ex)]; vNovo = ex.id; }
@@ -1378,17 +1407,57 @@ function vendaAdd(p, cod){
   if (it.qPor > 1) toast('Código da caixa: lançadas ' + q + ' unidades', 2500);
   vMult = 1; vSalvar(); pintarVenda();
 }
-async function perguntarRetirar(ex, cod){
-  const tot = ex.un != null ? ' · R$ ' + brl(ex.un * ex.q) : '';
-  const k = await dialogo('Esse produto já está na venda', '<div class="dd">' + esc(ex.d) + '</div><div>' + ex.q + ' un.' + tot + '</div><p class="dica"><b>Bipe de novo para retirar 1.</b> Para levar mais, toque em “Somar mais 1” (ou escolha ×2, ×3… antes de bipar).</p>',
-    (ex.q > 1 ? [{ k: 'tirar1', t: '− Retirar 1 (fica ' + (ex.q - 1) + ')', c: 'perigo' }, { k: 'tirarTudo', t: 'Retirar todos (' + ex.q + ')', c: 'perigo' }] : [{ k: 'tirar1', t: 'Retirar da venda', c: 'perigo' }])
-      .concat([{ k: 'somar', t: '+ Somar mais 1 (fica ' + (ex.q + 1) + ')' }, { k: 'x', t: 'Cancelar', c: 'sec' }]), cod);
-  if (!k || !venda.itens.includes(ex)) return;
-  vGuardar();
-  if (k === 'somar') { ex.q += 1; vNovo = ex.id; }
-  else if (k === 'tirar1' && ex.q > 1) ex.q -= 1;
-  else { venda.itens = venda.itens.filter(x => x !== ex); toast('Retirado: ' + ex.d, 1800); }
-  vSalvar(); pintarVenda();
+/* remover: toca em “− Remover produto”, bipa o produto; cada bipe a mais retira mais 1 (ou mais 1 caixa) */
+let vRem = false;
+function armarRemover(on){ vRem = on; document.body.classList.toggle('removendo', on); pintarVenda(); }
+$('#vRemover').onclick = () => { if (!venda.itens.length) { toast('A venda está vazia.'); return; } armarRemover(!vRem); };
+function remBipou(cod){
+  const r = dlgAtual.rem; const prods = porCodigo(cod); const it = prods.length ? itemDe(prods[0], cod) : null;
+  if (!it || it.k !== r.ex.k) { bip(false); toast('Esse é outro produto. Bipe o mesmo ou toque em OK.', 2500); return; }
+  if (r.n >= r.ex.q) { bip(false); toast('Já vai retirar todos (' + r.ex.q + ')', 1800); return; }
+  bip(true); r.n = Math.min(r.ex.q, r.n + it.qPor); r.dig = ''; r.pinta();
+}
+function abrirRemocao(ex, passo){
+  armarRemover(false);
+  if (dlgAtual) dlgAtual.fim(null);
+  const r = { ex, n: Math.min(ex.q, passo || 1), tecl: false, dig: '' };
+  const pinta = () => {
+    $('#dlgTit').textContent = 'Remover da venda';
+    $('#dlgMsg').innerHTML = '<div class="dd">' + esc(ex.d) + '</div><div>Na venda: <b>' + ex.q + ' un.</b>' + (ex.un != null ? ' · R$ ' + esc(brl(ex.un * ex.q)) : '') + '</div>'
+      + '<div class="rmBox"><button data-r="menos">−</button><span class="rmN num">' + r.n + '</span><button data-r="mais">+</button></div>'
+      + '<div class="rmFica">' + (r.n >= ex.q ? 'sai da venda' : 'fica ' + (ex.q - r.n) + ' un.') + '</div>'
+      + '<p class="dica" style="text-align:center"><b>Bipe de novo para retirar mais 1.</b></p>'
+      + (r.tecl ? '<div class="tecl">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => '<button data-t="' + n + '">' + n + '</button>').join('') + '<button data-t="c">apagar</button><button data-t="0">0</button><button data-t="ok">✓</button></div>' : '');
+    $('#dlgB').innerHTML = '<button class="btn2 perigo" data-k="ok">✓ OK, retirar ' + r.n + '</button>'
+      + (ex.q > 1 ? '<button class="btn2 perigo" data-k="todos" style="opacity:.85">Retirar todos (' + ex.q + ')</button>' : '')
+      + (ex.q > 1 ? '<button class="btn2" data-k="tecl">' + (r.tecl ? 'Fechar teclado' : '🔢 Quantidade específica') + '</button>' : '')
+      + '<button class="btn2 sec" data-k="x">Cancelar</button>';
+  };
+  r.pinta = pinta;
+  let feito = false;
+  const fim = (k) => {
+    if (feito) return; feito = true; dlgAtual = null; $('#dlg').hidden = true; $('#dlgMsg').onclick = null;
+    if (!k || !venda.itens.includes(ex)) return;
+    const tira = k === 'todos' ? ex.q : r.n; if (!(tira > 0)) return;
+    vGuardar();
+    if (tira >= ex.q) { venda.itens = venda.itens.filter(x => x !== ex); toast('Retirado: ' + ex.d, 2000); }
+    else { ex.q -= tira; toast('Retiradas ' + tira + ' un. · ficam ' + ex.q, 2000); }
+    vSalvar(); pintarVenda();
+  };
+  dlgAtual = { fim, rem: r };
+  pinta(); $('#dlg').hidden = false;
+  $('#dlgB').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k;
+    if (k === 'tecl') { r.tecl = !r.tecl; r.dig = ''; pinta(); return; }
+    fim(k === 'x' ? null : k); };
+  $('#dlgMsg').onclick = e => {
+    const b = e.target.closest('[data-r],[data-t]'); if (!b) return;
+    if (b.dataset.r === 'menos') r.n = Math.max(1, r.n - 1);
+    else if (b.dataset.r === 'mais') r.n = Math.min(ex.q, r.n + 1);
+    else if (b.dataset.t === 'ok') { fim('ok'); return; }
+    else if (b.dataset.t === 'c') { r.dig = r.dig.slice(0, -1); r.n = Math.max(1, Math.min(ex.q, parseInt(r.dig || '1', 10))); }
+    else { r.dig = (r.dig + b.dataset.t).replace(/^0+/, ''); const n = parseInt(r.dig || '0', 10); if (n > ex.q) { r.dig = String(ex.q); } r.n = Math.max(1, Math.min(ex.q, parseInt(r.dig || '1', 10))); }
+    pinta();
+  };
 }
 let vNaoCod = null;
 function vendaNaoAchou(cod){
@@ -1416,6 +1485,7 @@ function pintarVenda(){
   $('#vTotI').textContent = its.length ? its.length + ' produto' + (its.length > 1 ? 's' : '') + ' · ' + un + ' unidade' + (un > 1 ? 's' : '') + (sem ? ' · ' + sem + ' sem preço' : '') : 'nenhum item';
   $('#vVazio').hidden = its.length > 0;
   $('#vDesf').disabled = !vDesf.length;
+  const br = $('#vRemover'); br.classList.toggle('armado', vRem); br.textContent = vRem ? 'Bipe (ou toque) o produto que sai · tocar aqui cancela' : '− Remover produto';
   $('#vItens').innerHTML = its.map(x => {
     const ab = vAberto === x.id;
     return '<li class="vi' + (ab ? ' aberto' : '') + (vNovo === x.id ? ' novo' : '') + '" data-id="' + x.id + '"><button class="vlinha"><span class="vq">' + x.q + '×</span><span class="vd">' + esc(x.d)
@@ -1435,6 +1505,7 @@ $('#mults').onclick = async e => {
 };
 $('#vItens').onclick = async e => {
   const li = e.target.closest('.vi'); if (!li) return; const x = venda.itens.find(y => y.id === li.dataset.id); if (!x) return;
+  if (vRem && e.target.closest('.vlinha')) { abrirRemocao(x, 1); return; }
   if (e.target.closest('.vlinha')) { if (x.un == null && vAberto !== x.id) { vAberto = x.id; pintarVenda(); return mudarValor(x); } vAberto = vAberto === x.id ? null : x.id; pintarVenda(); return; }
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.q) { vGuardar(); x.q = +b.dataset.q; }
