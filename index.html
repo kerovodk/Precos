@@ -340,7 +340,7 @@ const dataBR = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+Strin
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9,./ ]+/g,' ').replace(/\s+/g,' ').trim();
 const codN = s => { const d = String(s||'').replace(/\D/g,''); return d.replace(/^0+/,''); };
 const ARQ_SITE = 'consulta-precos.json';
-const VERSAO = '2.7';   // versão da consulta (aumenta a cada mudança no site)
+const VERSAO = '2.8';   // versão da consulta (aumenta a cada mudança no site)
 const quandoLista = () => { const g = base && base.geradoEm ? new Date(base.geradoEm) : null; if (!g || isNaN(g)) return base ? dataBR(base.data || '') : ''; return g.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + g.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const LS = {
   get(k, def){ try { const v = localStorage.getItem('bcp_'+k); return v == null ? def : JSON.parse(v); } catch(e){ return def; } },
@@ -348,7 +348,12 @@ const LS = {
 };
 const idb = (() => {
   let p = null;
-  const db = () => p || (p = new Promise((ok, er) => { const r = indexedDB.open('bambo-consulta', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => er(r.error); }));
+  const db = () => p || (p = new Promise((ok, er) => {
+    // iPhone às vezes trava o indexedDB.open depois de queda de rede: desiste em 4 s e tenta de novo na próxima vez
+    const tm = setTimeout(() => { p = null; er(new Error('idb travado')); }, 4000);
+    const r = indexedDB.open('bambo-consulta', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => { clearTimeout(tm); ok(r.result); }; r.onerror = () => { clearTimeout(tm); p = null; er(r.error); }; r.onblocked = () => { clearTimeout(tm); p = null; er(new Error('idb bloqueado')); };
+  }));
   const tx = (modo, fn) => db().then(d => new Promise((ok, er) => { const t = d.transaction('kv', modo); const r = fn(t.objectStore('kv')); t.oncomplete = () => ok(r && r.result); t.onerror = () => er(t.error); }));
   return { get: k => tx('readonly', s => s.get(k)).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null), del: k => tx('readwrite', s => s.delete(k)).catch(() => null) };
 })();
@@ -513,13 +518,17 @@ $('#impInp').addEventListener('change', e => { const f = e.target.files[0]; e.ta
 async function iniciarBase(){
   const loc = await idb.get('base');
   if (loc && loc.itens) { base = loc; indexar(); }
+  else $('#infoBase').textContent = 'baixando preços…';
+  // sem resposta em 25 s (internet caída / modem reiniciando) desiste em vez de ficar "carregando…" para sempre
+  const ac = window.AbortController ? new AbortController() : null;
+  let tm = ac ? setTimeout(() => ac.abort(), 25000) : null;
   try {
-    const r = await fetch(ARQ_SITE, { cache: 'no-cache' });
+    const r = await fetch(ARQ_SITE, { cache: 'no-cache', signal: ac ? ac.signal : undefined });
     if (!r.ok) throw 0;
     let txt;
     if (!base && r.body && r.body.getReader) {
       const rd = r.body.getReader(); const parts = []; let n = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('#infoBase').textContent = 'baixando preços… ' + Math.round(n/1024) + ' KB'; }
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (tm) { clearTimeout(tm); tm = setTimeout(() => ac.abort(), 25000); } $('#infoBase').textContent = 'baixando preços… ' + Math.round(n/1024) + ' KB'; }
       txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
     } else txt = await r.text();
     const o = JSON.parse(txt);
@@ -529,13 +538,21 @@ async function iniciarBase(){
       indexar(); idb.set('base', base);
       if (novo) toast('Preços atualizados ✔');
     }
-  } catch(e) {}
+  } catch(e) { semRede = true; }
+  if (tm) clearTimeout(tm);
   if (!base) { pintarInfo(); mostrarSemBase(); }
 }
+let semRede = false;
+window.addEventListener('online', () => { if (!base || semRede) { semRede = false; iniciarBase(); } });
 function pintarInfo(){
   $('#infoBase').innerHTML = (base ? esc(base.itens.length.toLocaleString('pt-BR')) + ' produtos<br>lista de ' + esc(quandoLista()) : 'sem base<br>de preços') + '<br><span style="opacity:.7">versão ' + VERSAO + '</span>';
 }
 function mostrarSemBase(){
+  if (semRede) {
+    $('#res').innerHTML = '<div class="nao" style="border-color:var(--roxo2)"><b style="color:var(--roxo2)">Sem internet para baixar os preços</b><p>Confira o Wi‑Fi do celular e toque em tentar de novo.</p><button class="bigbtn" id="tentarDeNovo">Tentar de novo</button></div>';
+    $('#tentarDeNovo').onclick = () => { semRede = false; $('#res').innerHTML = ''; iniciarBase(); };
+    return;
+  }
   $('#res').innerHTML = '<div class="nao" style="border-color:var(--roxo2)"><b style="color:var(--roxo2)">Carregue a lista de preços</b><p>Abra a planilha <i>Lista geral de preços</i> exportada pelo BamboPreços.</p><button class="bigbtn" id="impAgora">Abrir planilha</button></div>';
   $('#impAgora').onclick = () => $('#impInp').click();
 }
